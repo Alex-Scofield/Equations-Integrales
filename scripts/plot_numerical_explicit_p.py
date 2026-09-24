@@ -1,0 +1,64 @@
+'''
+Plot numerical approximation of HDD with explicit expression of p
+'''
+
+import sys
+sys.path.append(".")
+
+from BEM.bem import *
+from BEM.utilities import *
+import numpy as np
+import matplotlib.pyplot as plt
+
+
+# Problem and simulation constants
+k = 1
+MESH_SIZE = 20
+R = 1 # Radius of disk
+R_OUTER = 1.5 # Radius from which calculations will take place
+N_Q = 5 # degree of quadrature
+X0_INTERVAL = (-10, 10)
+X1_INTERVAL = (-10, 10)
+RESOLUTION = 80
+
+
+# Consstruct disk boundary and calculate p there
+segments = mesh_to_segments(mesh_disk(MESH_SIZE, R))
+p_cartesian = lambda x: p_explicit_hdd(np.atan(x[1]/x[0]), k, R, 20)
+p_vector = p_eval_segments(segments, p_cartesian)
+
+
+# Construct grid for evaluation
+x0 = np.linspace(*X0_INTERVAL, RESOLUTION)
+x1 = np.linspace(*X1_INTERVAL, RESOLUTION)
+X, Y = np.meshgrid(x0, x1)
+mask = X**2 + Y**2 > R_OUTER*R_OUTER
+points = np.stack([X[mask], Y[mask]], axis=-1)
+
+
+# Compute numerical solution everywhere in the grid
+numerical_solution_hdd = np.array([apply_integral_representation_constant_interpolation(point, lambda x, y: green_hdd(x, y, k), N_Q, segments, p_vector) for point in points])
+
+
+# Format solution into grid
+sol_grid = np.full(X.shape, np.nan, dtype=complex)
+sol_grid[mask] = numerical_solution_hdd
+sol_masked = np.ma.masked_invalid(sol_grid)
+
+
+# Plot
+fig, axs = plt.subplots(1, 2, figsize=(12, 5))
+
+im0 = axs[0].pcolormesh(X, Y, sol_masked.real, cmap='plasma')
+axs[0].set_title('Re(numerical solution)')
+axs[0].set_box_aspect(aspect=1)
+
+im1 = axs[1].pcolormesh(X, Y, sol_masked.imag, cmap='plasma')
+axs[1].set_title('Im(numerical solution)')
+axs[1].set_box_aspect(aspect=1)
+
+fig.colorbar(im1, ax=axs)
+
+fig.suptitle(r'Numerical simulation using explicit $p$')
+fig.savefig('results/cplot_numerical_hdd.png')
+
