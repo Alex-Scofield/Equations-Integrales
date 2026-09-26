@@ -3,12 +3,24 @@ BEM solver prototype
 '''
 
 import numpy as np
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def gauss_legendre(n):
+    '''
+    Returns the n Gauss-Legendre roots and weights on [-1, 1], as a pair of read-only arrays
+    Cached, as computing them is expensive compared to the quadrature itself
+    '''
+    roots, weights = np.polynomial.legendre.leggauss(n)
+    roots.flags.writeable = False
+    weights.flags.writeable = False
+    return roots, weights
 
 def segment_quadrature(f, n, a, b):
     '''
     Approximates integral of f over the line segment joining a to b, by a Gauss Legendre quadrature of degree n
     '''
-    roots, weights = np.polynomial.legendre.leggauss(n)
+    roots, weights = gauss_legendre(n)
     interpolation_points = np.array([(a+b) / 2 + r / 2 * (b-a) for r in roots])
     interpolation_values = np.array([f(ip) for ip in interpolation_points])
     seg_length = np.linalg.norm(b - a) / 2
