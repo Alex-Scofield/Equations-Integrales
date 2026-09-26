@@ -31,5 +31,5 @@ def p_eval_segments(segments, p):
     '''
     Returns p evaluated in the center of each segment
     '''
-    return np.array([p((segment[1] - segment[0]) / 2) for segment in segments])
+    return np.array([p((segment[1] + segment[0]) / 2) for segment in segments])
 
