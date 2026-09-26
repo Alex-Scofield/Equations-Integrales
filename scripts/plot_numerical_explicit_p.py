@@ -13,18 +13,18 @@ import matplotlib.pyplot as plt
 
 # Problem and simulation constants
 k = 1
-MESH_SIZE = 20
+MESH_SIZE = 40
 R = 1 # Radius of disk
-R_OUTER = 1.5 # Radius from which calculations will take place
-N_Q = 5 # degree of quadrature
+N_Q = 7 # degree of quadrature
 X0_INTERVAL = (-10, 10)
 X1_INTERVAL = (-10, 10)
-RESOLUTION = 80
+RESOLUTION = 70
+P_VECTOR_APPROX_DEGREE = 30
 
 
 # Consstruct disk boundary and calculate p there
 segments = mesh_to_segments(mesh_disk(MESH_SIZE, R))
-p_cartesian = lambda x: p_explicit_hdd(np.atan(x[1]/x[0]), k, R, 20)
+p_cartesian = lambda x: p_explicit_hdd(np.atan2(x[1], x[0]), k, R, P_VECTOR_APPROX_DEGREE)
 p_vector = p_eval_segments(segments, p_cartesian)
 
 
@@ -32,7 +32,7 @@ p_vector = p_eval_segments(segments, p_cartesian)
 x0 = np.linspace(*X0_INTERVAL, RESOLUTION)
 x1 = np.linspace(*X1_INTERVAL, RESOLUTION)
 X, Y = np.meshgrid(x0, x1)
-mask = X**2 + Y**2 > R_OUTER*R_OUTER
+mask = X**2 + Y**2 > R*R
 points = np.stack([X[mask], Y[mask]], axis=-1)
 
 

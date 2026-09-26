@@ -16,7 +16,7 @@ y = y[tmpx**2 + y**2 > 1]
 X, Y = np.meshgrid(x, y)
 
 R = np.sqrt(X**2 + Y**2)
-THETA = np.atan(Y / X)
+THETA = np.atan2(Y, X)
 
 sols = explicit_hdd(100, 1, 1, R, THETA)
 
