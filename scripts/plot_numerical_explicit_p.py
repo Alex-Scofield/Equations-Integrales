@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 
 
 # Problem and simulation constants
-k = 1
+k = 5
 MESH_SIZE = 40
 R = 1 # Radius of disk
 N_Q = 7 # degree of quadrature
@@ -47,13 +47,16 @@ sol_masked = np.ma.masked_invalid(sol_grid)
 
 
 # Plot
+vmin = min(sol_masked.real.min(), sol_masked.imag.min())
+vmax = max(sol_masked.real.max(), sol_masked.imag.max())
+
 fig, axs = plt.subplots(1, 2, figsize=(12, 5))
 
-im0 = axs[0].pcolormesh(X, Y, sol_masked.real, cmap='plasma')
+im0 = axs[0].pcolormesh(X, Y, sol_masked.real, cmap='plasma', vmin=vmin, vmax=vmax)
 axs[0].set_title('Re(numerical solution)')
 axs[0].set_box_aspect(aspect=1)
 
-im1 = axs[1].pcolormesh(X, Y, sol_masked.imag, cmap='plasma')
+im1 = axs[1].pcolormesh(X, Y, sol_masked.imag, cmap='plasma', vmin=vmin, vmax=vmax)
 axs[1].set_title('Im(numerical solution)')
 axs[1].set_box_aspect(aspect=1)
 
