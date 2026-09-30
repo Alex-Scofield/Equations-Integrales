@@ -5,6 +5,8 @@ BEM solver prototype
 import numpy as np
 from functools import lru_cache
 
+GAMMA_EULER = 0.5772156649
+
 @lru_cache(maxsize=None)
 def gauss_legendre(n):
     '''
@@ -45,3 +47,25 @@ def p_eval_segments(segments, p):
     '''
     return np.array([p((segment[1] + segment[0]) / 2) for segment in segments])
 
+
+def _A_construction_p_hdd(segments, G, n_q, k):
+    N = len(segments)
+    A = np.zeros((N, N), dtype=complex)
+    
+    c = 1j/4 - 1/ (2*np.pi) * (np.log(k/2) + GAMMA_EULER)
+    for i in range(N):
+        for j in range(N):
+            if i != j:
+                # A symmetric, TODO
+                internal_func = lambda x: green_segment_quadrature(G, x, n_q, segments[i][0], segments[i][1])
+                A[i,j] = segment_quadrature(internal_func, n_q, segments[j][0], segments[j][1])
+
+        A[i, i] = c * np.dot(segments[i][1] - segments[i][0], segments[i][1] - segments[i][0])
+
+    return A
+
+def _rhs_construction_p_hdd(segments, n_q, u_inc):
+    return np.array([-segment_quadrature(u_inc, n_q, segment[0], segment[1]) for segment in segments])
+
+def p_numerical_hdd(segments, G, n_q, k, u_inc):
+    return np.linalg.solve(_A_construction_p_hdd(segments, G, n_q, k), _rhs_construction_p_hdd(segments, n_q, u_inc))
