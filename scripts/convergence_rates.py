@@ -86,7 +86,7 @@ def error_tensor(N_vals, n_q_vals, R_vals):
 
         for j, n_q in enumerate(n_q_vals):
             for l, R in enumerate(R_vals):
-                p_vector = p_numerical_hdd(segments, green, n_q, k, u_inc)
+                p_vector = p_fft_hdd(segments, green, n_q, k, u_inc)
                 numerical = np.array([apply_integral_representation_constant_interpolation(
                     x, green, n_q, segments, p_vector) for x in points[l]])
                 errors[i, j, l] = relative_linf_error(exact[l], numerical)
