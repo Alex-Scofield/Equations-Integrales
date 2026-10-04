@@ -13,20 +13,20 @@ import matplotlib.pyplot as plt
 
 # Problem and simulation constants
 k = 5
-MESH_SIZE = 40
+MESH_SIZE = 50000
 R = 1 # Radius of disk
-N_Q = 5 # degree of quadrature
+N_Q = 4 # degree of quadrature
 X0_INTERVAL = (-10, 10)
 X1_INTERVAL = (-10, 10)
-RESOLUTION = 70
-P_VECTOR_APPROX_DEGREE = 30
+RESOLUTION = 75
 
 
 # Consstruct disk boundary and calculate p there
 segments = mesh_to_segments(mesh_disk(MESH_SIZE, R))
 u_inc = lambda x: np.exp(-1j*k*np.linalg.norm(x)*np.cos(np.atan2(x[1], x[0])))
-p_vector = p_numerical_hdd(segments, lambda x, y: green_hdd(x, y, k), N_Q, k, u_inc)
+#p_vector = p_numerical_hdd(segments, lambda x, y: green_hdd(x, y, k), N_Q, k, u_inc)
 
+p_vector = p_fft_hdd(segments, lambda x, y: green_hdd(x, y, k), N_Q, k, u_inc)
 
 # Construct grid for evaluation
 x0 = np.linspace(*X0_INTERVAL, RESOLUTION)
@@ -62,6 +62,6 @@ axs[1].set_box_aspect(aspect=1)
 
 fig.colorbar(im1, ax=axs)
 
-fig.suptitle(r'Numerical simulation using explicit $p$')
+fig.suptitle(f'Numerical simulation N={MESH_SIZE}')
 fig.savefig('results/cplot_complete_numerical_hdd.png')
 
