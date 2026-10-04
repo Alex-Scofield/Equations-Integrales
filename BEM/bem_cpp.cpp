@@ -9,7 +9,8 @@
 #include <numeric>
 #include <functional>
 #include <Eigen/Dense>
-#include <boost/math/special_functions/hankel.hpp> 
+#include <boost/math/special_functions/hankel.hpp>
+#include <algorithm>
 
 using namespace std;
 using namespace std::literals::complex_literals;
@@ -23,15 +24,13 @@ struct Segment { Point a, b; };
 /////////////////// VARIABLES ////////////////////////
 //////////////////////////////////////////////////////
 
-int Nx=128;
-int Ny=128;
 int nq=5;
 double k=5;
 double R=1.0;
-int mesh_size=40;
+int mesh_size=10000;
 int explicite_degree= 8;
 cplx GAMMA_EULER = 0.5772156649;
-int resolution= 250;
+int resolution= 150;
 const double lo = -10.0, hi = 10.0;
 
 
@@ -39,64 +38,49 @@ const double lo = -10.0, hi = 10.0;
 ////////// CLASS FAST FOURIER TRANSFORM //////////////
 //////////////////////////////////////////////////////
 
-class FFT2D
+class FFT1D
 {
     private:
+    int N_fft;
     fftw_complex *in;
     fftw_complex *out;
     fftw_plan pfft;
     fftw_plan pifft;
 
     public:
-    FFT2D(const FFT2D&) = delete;             
-    FFT2D& operator=(const FFT2D&) = delete;   
+    FFT1D(const FFT1D&) = delete;             
+    FFT1D& operator=(const FFT1D&) = delete;   
 
-    FFT2D(){
-        in = (fftw_complex*) fftw_malloc(Nx * Ny * sizeof(fftw_complex));
-        out = (fftw_complex*) fftw_malloc(Nx * Ny * sizeof(fftw_complex));
-        pfft = fftw_plan_dft_2d(Nx, Ny, in, out, FFTW_FORWARD, FFTW_ESTIMATE);
-        pifft = fftw_plan_dft_2d(Nx, Ny, in, out, FFTW_BACKWARD, FFTW_ESTIMATE);
+    explicit FFT1D(int N): N_fft(N){
+        in = (fftw_complex*) fftw_malloc(N_fft * sizeof(fftw_complex));
+        out = (fftw_complex*) fftw_malloc(N_fft * sizeof(fftw_complex));
+        pfft = fftw_plan_dft_1d(N_fft, in, out, FFTW_FORWARD, FFTW_ESTIMATE);
+        pifft = fftw_plan_dft_1d(N_fft, in, out, FFTW_BACKWARD, FFTW_ESTIMATE);
     }
     // Calcule la FFT directe (équivalent à np.fft.fft)
     // input : vecteur de taille Nx contenant les données spatiales psi(xn)
     // output : vecteur de taille Nx qui recevra les coefficients c_ktilde
-    void appliquer_fft(const std::vector<std::vector<std::complex<double>>>& input, std::vector<std::vector<std::complex<double>>>& output) {
-        // Copie ultra-rapide par ligne
-        std::complex<double>* in_ptr = reinterpret_cast<std::complex<double>*>(in);
-        for (int i = 0; i < Nx; ++i) {
-            std::copy(input[i].begin(), input[i].end(), in_ptr + i * Ny);
-        }
-    
+    void appliquer_fft(const std::vector<cplx>& input, std::vector<cplx>& output) {
+        std::copy(input.begin(), input.end(), reinterpret_cast<cplx*>(in));
         fftw_execute(pfft);
-
-        // Récupération ultra-rapide par ligne
-        std::complex<double>* out_ptr = reinterpret_cast<std::complex<double>*>(out);
-        for (int i = 0; i < Nx; ++i) {
-            std::copy(out_ptr + i * Ny, out_ptr + (i + 1) * Ny, output[i].begin());
-        }
+        cplx* out_ptr = reinterpret_cast<cplx*>(out);
+        std::copy(out_ptr , out_ptr + N_fft, output.begin());
+        
     }
     // Calcule la FFT inverse (équivalent à np.fft.ifft)
     // input : coefficients c_ktilde
     // output : données retournées dans l'espace réel psi(xn)
-    void appliquer_ifft(const std::vector<std::vector<std::complex<double>>>& input, std::vector<std::vector<std::complex<double>>>& output) {
-        std::complex<double>* in_ptr = reinterpret_cast<std::complex<double>*>(in);
-        for (int i = 0; i < Nx; ++i) {
-            std::copy(input[i].begin(), input[i].end(), in_ptr + i * Ny);
-        }
-
+    void appliquer_ifft(const std::vector<cplx>& input, std::vector<cplx>& output) {
+        std::copy(input.begin(), input.end(), reinterpret_cast<cplx*>(in));
         fftw_execute(pifft);
-
-        double norm = static_cast<double>(Nx * Ny);
-        std::complex<double>* out_ptr = reinterpret_cast<std::complex<double>*>(out);
-        for (int i = 0; i < Nx; ++i) {
-            std::copy(out_ptr + i * Ny, out_ptr + (i + 1) * Ny, output[i].begin());
-            // Normalisation de la ligne
-            for (int j = 0; j < Ny; ++j) {
-                output[i][j] /= norm;
-            }
+        double norm = static_cast<double>(N_fft);
+        cplx* out_ptr = reinterpret_cast<cplx*>(out);
+        std::copy(out_ptr , out_ptr + N_fft, output.begin());
+        for (int i = 0; i < N_fft; ++i) {
+            output[i] /= norm;
         }
     }
-    ~FFT2D(){
+    ~FFT1D(){
         fftw_destroy_plan(pifft);
         fftw_destroy_plan(pfft);
         fftw_free(in);
@@ -110,6 +94,8 @@ class FFT2D
 
 class bemcode{
     private:
+    FFT1D fft1d;
+    int N_bemcode;
     std::vector<double> roots, weights;
     //Returns the n Gauss-Legendre roots and weights on [-1, 1] in std::vector
     void gauss_legendre(int nq, std::vector<double>& xi, std::vector<double>& w) {
@@ -137,7 +123,7 @@ class bemcode{
     }
 
     public:
-    bemcode(){
+    bemcode(int N): N_bemcode(N), fft1d(N){
         gauss_legendre(nq, roots, weights);
     }
     //Approximate integral of f over the line segment joining a to b by Gauss Legendre qudrature of degree n
@@ -168,24 +154,32 @@ class bemcode{
         return std::inner_product(tempA.begin(), tempA.end(), p.begin(), cplx(0.0));
     }
     
-    std::vector<std::vector<cplx>> A_construction_p_hdd(const std::vector<Segment> &segs, const std::function<cplx(const Point&, const Point&)> &G){
+    Eigen::MatrixXcd A_construction_p_hdd(const std::vector<Segment> &segs, const std::function<cplx(const Point&, const Point&)> &G){
         int N=segs.size();
-        std::vector<std::vector<cplx>>A(N, std::vector<cplx>(N));
+        Eigen::MatrixXcd A(N, N);
         cplx c= 1i/4.0 -1/(2*std::numbers::pi)*(std::log(k/2)+GAMMA_EULER);
         for (int i=0; i<N; i++){
             for (int j=0; j<N; j++){
                 if (j!=i){
                     auto lambda_x= [this, &segs, i, &G](Point x){return green_segment_quadrature(G, x, segs[i].a, segs[i].b); };
-                    A[i][j]=segement_quadrature(lambda_x , segs[j].a, segs[j].b);
+                    A(i,j)=segement_quadrature(lambda_x , segs[j].a, segs[j].b);
                 }
             }
             const Point diff={ segs[i].b[0] - segs[i].a[0], segs[i].b[1] - segs[i].a[1] };
-            A[i][i]=c*std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
+            A(i,i)=c*std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
         }
         return A;
     }
 
-    std::vector<cplx> _rhs_construction_p_hdd(const std::vector<Segment> &segs, const std::function<cplx(const Point&)> &u_inc){
+    Eigen::VectorXcd _rhs_construction_p_hdd_eigen(const std::vector<Segment> &segs, const std::function<cplx(const Point&)> &u_inc){
+        Eigen::VectorXcd temp(segs.size());
+        for (int i=0; i<segs.size(); i++){
+            temp(i)=-segement_quadrature(u_inc, segs[i].a, segs[i].b);
+        }
+        return temp;
+    }
+
+    std::vector<cplx> _rhs_construction_p_hdd_std(const std::vector<Segment> &segs, const std::function<cplx(const Point&)> &u_inc){
         std::vector<cplx>temp(segs.size());
         for (int i=0; i<segs.size(); i++){
             temp[i]=-segement_quadrature(u_inc, segs[i].a, segs[i].b);
@@ -195,21 +189,38 @@ class bemcode{
 
     std::vector<cplx> p_numerical(const std::vector<Segment> &segs, const std::function<cplx(const Point&, const Point&)> &G, const std::function<cplx(const Point&)> &u_inc){
         int n= segs.size();
-        std::vector<std::vector<cplx>> Astd = A_construction_p_hdd(segs, G);
-        std::vector<cplx> bstd= _rhs_construction_p_hdd(segs, u_inc);
         Eigen::MatrixXcd A(n,n);
+        A= A_construction_p_hdd(segs, G);
         Eigen::VectorXcd b(n);
-        for (int i = 0; i < n; ++i) {
-            b(i) = bstd[i];
-            for (int j = 0; j < n; ++j){
-                A(i, j) = Astd[i][j];
-            }
-        }
+        b= _rhs_construction_p_hdd_eigen(segs, u_inc);
         Eigen::VectorXcd x = A.partialPivLu().solve(b);
-        std::vector<cplx> std_x(n);
-        Eigen::VectorXcd::Map(&std_x[0], n) = x;
         std::vector<cplx> result(x.data(), x.data() + x.size());
         return result;
+    }
+
+    std::vector<cplx> p_fft_hdd(const std::vector<Segment> &segs, const std::function<cplx(const Point&, const Point&)> &G, const std::function<cplx(const Point&)> &u_inc){
+        int n= segs.size();
+        std::vector<cplx> b(n);        
+        std::vector<cplx> A(n);
+        std::vector<cplx> result_b(n);
+        std::vector<cplx> result_a(n);
+        std::vector<cplx> temp(n);
+        std::vector<cplx> p_ifft(n);
+        b = _rhs_construction_p_hdd_std(segs,u_inc);
+        cplx c= 1i/4.0 -1/(2*std::numbers::pi)*(std::log(k/2)+GAMMA_EULER);
+        const double L = std::hypot(segs[0].b[0]-segs[0].a[0], segs[0].b[1]-segs[0].a[1]);
+        A[0]=c*L*L;
+        for (int i=1; i<n; i++){
+            auto lambda_x= [this, &segs, i, &G](Point x){return green_segment_quadrature(G, x, segs[i].a, segs[i].b); };
+            A[i]=segement_quadrature(lambda_x , segs[0].a, segs[0].b);
+        }
+        fft1d.appliquer_fft(b, result_b);
+        fft1d.appliquer_fft(A, result_a);
+        for (int i=0; i<n; i++){
+            temp[i]=result_b[i]/result_a[i];
+        }
+        fft1d.appliquer_ifft(temp, p_ifft);
+        return p_ifft;
     }
 };
 
@@ -329,14 +340,15 @@ class sol_exact{
 //////////////////////////////////////////////////////
 ////////////////////// MAIN //////////////////////////
 //////////////////////////////////////////////////////
-
+/*
 int main(int argc, char** argv){ 
-    bemcode bemcode;
+    bemcode bem;
     sol_exact exact;
     auto debut_fft = std::chrono::high_resolution_clock::now();
     std::vector<Point> Mesh=mesh_disk(mesh_size, R);
     std::vector<Segment> segs_mesh=mesh_to_segments(Mesh);
-    std::vector<cplx> trace_neuman=bemcode.p_numerical(segs_mesh, green_hdd,u_inc);
+    std::vector<cplx> trace_neuman=bem.p_fft_hdd(segs_mesh, green_hdd,u_inc);
+    auto fin_fft = std::chrono::high_resolution_clock::now();
     std::ofstream out("../results/numerical_cpp.csv");   
     if (!out) { std::cerr << "impossible d'ouvrir le fichier de sortie\n"; return 1; }
     out << std::setprecision(17) << "x,y,re,im\n";
@@ -345,14 +357,74 @@ int main(int argc, char** argv){
     for (int ix = 0; ix < resolution; ++ix) {
         const double x = lo + (hi - lo) * ix / (resolution - 1);
         if (x*x + y*y <= R*R) continue;              
-        const cplx u = bemcode.apply_integral_representation_constant_interpolation(
+        const cplx u = bem.apply_integral_representation_constant_interpolation(
             Point{x, y}, green_hdd, segs_mesh, trace_neuman);
             out << x << "," << y << "," << u.real() << "," << u.imag() << "\n";
         }
     }
-    auto fin_fft = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double, std::milli> temps_total = fin_fft - debut_fft;
-    std::cout << "Temps total pour " << resolution*resolution << " points: " << temps_total.count() << " ms\n";
+    std::cout << "Temps total pour " << mesh_size << " points: " << temps_total.count() << " ms\n";
     return 0;
+}*/
 
+template <class F>
+double time_min(int repeats, F&& f) {          // meilleur temps sur `repeats` essais
+    double best = 1e300;
+    for (int r = 0; r < repeats; ++r) {
+        auto t0 = std::chrono::steady_clock::now();
+        f();
+        auto t1 = std::chrono::steady_clock::now();
+        best = std::min(best, std::chrono::duration<double>(t1 - t0).count());
+    }
+    return best;
+}
+
+int main() {
+    // N = 100 * 2^j : tailles "lisses" pour FFTW, 204800 = 100 * 2^11
+    std::vector<int> sizes;
+    for (int N = 100; N <= 12800; N *= 2) sizes.push_back(N);
+
+    const double dense_time_limit = 120.0;     // on arrête le dense au-delà (secondes)
+    bool dense_active = true;
+    double checksum = 0.0;                     // empêche le compilateur de supprimer le calcul
+
+    // Sanity check : les deux méthodes doivent donner le même p
+    {
+        const int N = 200;
+        bemcode solver(N);
+        auto segs = mesh_to_segments(mesh_disk(N, R));
+        auto p_d = solver.p_numerical(segs, green_hdd, u_inc);
+        auto p_f = solver.p_fft_hdd(segs, green_hdd, u_inc);
+        double num = 0.0, den = 0.0;
+        for (int i = 0; i < N; ++i) { num += std::norm(p_d[i] - p_f[i]); den += std::norm(p_d[i]); }
+        std::cout << "ecart relatif dense vs fft (N=200) : " << std::sqrt(num / den) << "\n";
+    }
+
+    std::ofstream out("../results/timing.csv");
+    if (!out) { std::cerr << "impossible d'ouvrir le fichier de sortie\n"; return 1; }
+    out << "method,N,time_s\n";
+
+    for (int N : sizes) {
+        bemcode solver(N);
+        auto segs = mesh_to_segments(mesh_disk(N, R));
+        const int repeats = (N <= 1600) ? 3 : 1;
+
+        const double t_fft = time_min(repeats, [&] {
+            checksum += std::abs(solver.p_fft_hdd(segs, green_hdd, u_inc)[0]);
+        });
+        out << "fft," << N << "," << t_fft << std::endl;
+        std::cout << "N=" << N << "  fft " << t_fft << " s";
+
+        if (dense_active) {
+            const double t_dense = time_min(repeats, [&] {
+                checksum += std::abs(solver.p_numerical(segs, green_hdd, u_inc)[0]);
+            });
+            out << "dense," << N << "," << t_dense << std::endl;
+            std::cout << "   dense " << t_dense << " s";
+            if (t_dense > dense_time_limit) dense_active = false;
+        }
+        std::cout << std::endl;
+    }
+    std::cerr << "checksum " << checksum << "\n";
+    return 0;
 }
