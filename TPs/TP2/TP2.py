@@ -1,9 +1,10 @@
 import numpy as np
 import os
 import sys 
-chemin="/Users/romain/Documents/GitHub/Equations-Integrales/BEM"
+chemin = r"C:\Users\ricar\Desktop\Master\Bloc 1\Redes\COMPARTIDO\Equations-Integrales\BEM"
 sys.path.append(chemin)
-import bem as bem
+
+import bem
 
 gamma_euler=0.5772156649
 
