@@ -11,8 +11,6 @@
 #include <fstream>
 #include <numeric>
 #include <functional>
-#include <Eigen/Dense>
-#include <boost/math/special_functions/hankel.hpp>
 #include <algorithm>
 
 using namespace std;
@@ -30,14 +28,17 @@ struct Segment { Point a, b; };
 /////////////////// VARIABLES ////////////////////////
 //////////////////////////////////////////////////////
 
-const int nq=5;
-const double k=5;
-const double R=1.0;
-const int mesh_size=8192;
-const int explicite_degree= 8;
-const cplx GAMMA_EULER = 0.5772156649;
-const int resolution= 150;
-const double lo = -10.0, hi = 10.0;
-
+namespace variables
+{
+    inline constexpr int nq = 5;
+    inline constexpr double k = 5.0;
+    inline constexpr double R = 1.0;
+    inline constexpr int mesh_size = 8192;
+    inline constexpr int explicite_degree = 8;
+    inline constexpr cplx GAMMA_EULER = 0.5772156649;
+    inline constexpr int resolution = 150;
+    inline constexpr double lo = -10.0;
+    inline constexpr double hi = 10.0;
+}
 
 #endif /* HEADERS_HPP */

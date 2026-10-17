@@ -1,10 +1,12 @@
 #include "Common.hpp"
 #include "Kernel.hpp"
+#include <boost/math/special_functions/hankel.hpp>
+
 
 // onde incidente
 cplx u_inc(const Point &x){
-    return std::exp(-1i*k*std::sqrt((x[0])*(x[0]) + (x[1])*(x[1]))*std::cos(std::atan2(x[1], x[0])));
-}
+    return std::exp(-1i*variables::k*std::sqrt((x[0])*(x[0]) + (x[1])*(x[1]))*std::cos(std::atan2(x[1], x[0])));
+} 
 
 // green function
 cplx green_hdd(const Point &x, const Point &y){
@@ -13,5 +15,5 @@ cplx green_hdd(const Point &x, const Point &y){
     if (r< 1e-12){
         return cplx(0.0,0.0);
     }
-    return (1i/4.0)*boost::math::cyl_hankel_1(0,k*r);
-}
+    return (1i/4.0)*boost::math::cyl_hankel_1(0,variables::k*r);
+} 
