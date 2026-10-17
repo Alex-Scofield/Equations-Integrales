@@ -2,6 +2,8 @@
 #define TRACE_SOLVER_HPP
 #include "Common.hpp"
 #include <Eigen/Dense>
+#include "Quadrature.hpp"
+
 
 
 class Trace_Solver{
@@ -12,14 +14,13 @@ class Trace_Solver{
         const std::vector<Segment> &segs
     ) const;
 
-    std::vector<cplx> _rhs_construction_p_hdd_std(
+    Eigen::VectorXcd _rhs_construction_p_hdd_eigen(
         const std::vector<Segment> &segs,
         const std::function<cplx(const Point&)> &u_inc
-    ) const;
+    )const;
 
     std::vector<cplx> p_numerical(
-        const std::vector<Segment> &segs,
-        const std::function<cplx(const Point&, const Point&)> &G, 
+        const std::vector<Segment> &segs, 
         const std::function<cplx(const Point&)> &u_inc
     ) const;
 };

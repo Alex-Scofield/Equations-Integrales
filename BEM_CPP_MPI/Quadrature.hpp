@@ -5,8 +5,8 @@
 class Quadrature {
 private:
     int nq;
-    std::vector<double> xi;
-    std::vector<double> wi;
+    std::vector<double> root;
+    std::vector<double> weight;
 
     void gauss_legendre();
 

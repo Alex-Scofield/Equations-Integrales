@@ -45,7 +45,7 @@ cplx Quadrature::segment_quadrature(const std::function<cplx(const Point&)> &f,c
         sum+= weights[k]*f(interpolation_points);
     }
     return sum*jac;
-}
+}const
 cplx Quadrature::green_segment_quadrature(const Point &x, const Point &a, const Point &b){
     const Point a_plus_b {(a[0]+b[0])/2, (a[1]+b[1])/2};
     const Point a_moins_b {(b[0]-a[0])/2, (b[1]-a[1])/2};
@@ -57,4 +57,4 @@ cplx Quadrature::green_segment_quadrature(const Point &x, const Point &a, const 
         sum+= weights[k]*f(interpolation_points);
     }
     return sum*jac;
-}
+}const

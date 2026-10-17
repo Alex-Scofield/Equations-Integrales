@@ -30,13 +30,13 @@ struct Segment { Point a, b; };
 /////////////////// VARIABLES ////////////////////////
 //////////////////////////////////////////////////////
 
-int nq=5;
-double k=5;
-double R=1.0;
-int mesh_size=8192;
-int explicite_degree= 8;
-cplx GAMMA_EULER = 0.5772156649;
-int resolution= 150;
+const int nq=5;
+const double k=5;
+const double R=1.0;
+const int mesh_size=8192;
+const int explicite_degree= 8;
+const cplx GAMMA_EULER = 0.5772156649;
+const int resolution= 150;
 const double lo = -10.0, hi = 10.0;
 
 
