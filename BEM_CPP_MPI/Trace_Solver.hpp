@@ -17,7 +17,7 @@ class Trace_Solver{
     Eigen::VectorXcd _rhs_construction_p_hdd_eigen(
         const std::vector<Segment> &segs,
         const std::function<cplx(const Point&)> &u_inc
-    )const;
+    ) const;
 
     std::vector<cplx> p_numerical(
         const std::vector<Segment> &segs, 

@@ -33,7 +33,7 @@ namespace variables
     inline constexpr int nq = 5;
     inline constexpr double k = 5.0;
     inline constexpr double R = 1.0;
-    inline constexpr int mesh_size = 8192;
+    inline constexpr int mesh_size = 2048;
     inline constexpr int explicite_degree = 8;
     inline constexpr cplx GAMMA_EULER = 0.5772156649;
     inline constexpr int resolution = 150;

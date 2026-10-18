@@ -1,5 +1,6 @@
 #include "Sol_exact.hpp"
 #include "Common.hpp"
+#include <boost/math/special_functions/hankel.hpp>
 
 //////////////////////////////////////////////////////
 /////////////////// SOLUTION EXPLICITE ///////////////
@@ -7,7 +8,7 @@
 
 cplx Sol_exact::trace_normale(double theta, double k, double a, int degree){
     cplx q=0;
-    for (int n=-degree; n<degree+2;n++){
+    for (int n=-degree; n<degree+1;n++){
         cplx coeff=-std::pow((-1i),n)* boost::math::cyl_bessel_j(n, k*a)/boost::math::cyl_hankel_1(n, k*a)*(k/2)*(boost::math::cyl_hankel_1(n-1,k*a)-boost::math::cyl_hankel_1(n+1, k*a));
         q+= coeff*std::exp(1i*static_cast<double>(n)*theta);
     }
@@ -34,7 +35,7 @@ std::pair<std::vector<cplx>, std::vector<cplx>> Sol_exact::coeff_explicit_hdd(in
             cplx Hn= boost::math::cyl_hankel_1(-i, k*a);
             cplx Jn= boost::math::cyl_bessel_j(-i, k*a);
             coeff_pos[i]=-std::pow((-1i),i)*Jp/Hp;
-            coeff_neg[i]=-std::pow((-1i),-i)*Jp/Hp;
+            coeff_neg[i]=-std::pow((-1i),-i)*Jn/Hn;
         }
     }
     return {coeff_pos, coeff_neg};

@@ -6,28 +6,12 @@
 #include "Sol_exact.hpp"
 #include "Trace_Solver.hpp"
 
-//////////////////////////////////////////////////////
-/////////////////// VARIABLES ////////////////////////
-//////////////////////////////////////////////////////
-
-struct bem_cpp_mpi
-{
-    const int nq=5;
-    const double k=5;
-    const double R=1.0;
-    const int mesh_size=8192;
-    const int explicite_degree= 8;
-    const cplx GAMMA_EULER = 0.5772156649;
-    const int resolution= 150;
-    const double lo = -10.0, hi = 10.0;
-};
-
 
 //////////////////////////////////////////////////////
 ////////////////////// MAIN //////////////////////////
 //////////////////////////////////////////////////////
 
-int main(int argc, char* argv[]) {
+int main(int , char* []) {
 
     using clock = std::chrono::steady_clock;
     auto seconds = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
@@ -38,19 +22,19 @@ int main(int argc, char* argv[]) {
 
     // 1) Maillage + résolution (p)
     auto t_start = clock::now();
-    const std::vector<Segment> segs_mesh = mesh_to_segments(mesh_disk(mesh_size, R));
-    const std::vector<cplx> trace_neumann = trace_solver::p_numerical(segs_mesh, u_inc);
+    const std::vector<Segment> segs_mesh = mesh_to_segments(mesh_disk(variables::mesh_size, variables::R));
+    const std::vector<cplx> trace_neumann = trace_solver.p_numerical(segs_mesh, u_inc);
     auto t_solve = clock::now();
 
     // 2) Évaluation du champ sur la grille
     std::vector<double> buf;
-    buf.reserve(4 * resolution * resolution);
-    for (int iy = 0; iy < resolution; ++iy) {
-        const double y = lo + (hi - lo) * iy / (resolution - 1);
-        for (int ix = 0; ix < resolution; ++ix) {
-            const double x = lo + (hi - lo) * ix / (resolution - 1);
-            if (x*x + y*y <= R*R) continue;                  // on saute l'intérieur du disque
-            const cplx u = evaluation_field::apply_integral_representation_constant_interpolation(
+    buf.reserve(4 * variables::resolution * variables::resolution);
+    for (int iy = 0; iy < variables::resolution; ++iy) {
+        const double y = variables::lo + (variables::hi - variables::lo) * iy / (variables::resolution - 1);
+        for (int ix = 0; ix < variables::resolution; ++ix) {
+            const double x = variables::lo + (variables::hi - variables::lo) * ix / (variables::resolution - 1);
+            if (x*x + y*y <= variables::R*variables::R) continue;                  // on saute l'intérieur du disque
+            const cplx u = evaluation_field.apply_integral_representation_constant_interpolation(
                                Point{x, y}, segs_mesh, trace_neumann);
             buf.insert(buf.end(), {x, y, u.real(), u.imag()});
         }
@@ -66,7 +50,7 @@ int main(int argc, char* argv[]) {
     out.close();
     auto t_write = clock::now();
 
-    std::cout << "N = " << mesh_size << " elements, grille " << resolution << "x" << resolution << "\n"
+    std::cout << "N = " << variables::mesh_size << " elements, grille " << variables::resolution << "x" << variables::resolution << "\n"
               << "resolution (p+mesh) : " << seconds(t_start, t_solve) << " s\n"
               << "evaluation champ : " << seconds(t_solve, t_eval)  << " s\n"
               << "ecriture CSV     : " << seconds(t_eval, t_write)  << " s\n";
