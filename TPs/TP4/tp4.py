@@ -78,29 +78,28 @@ class DOFTree():
         child2 = None
         return child1, child2
 
-        
-def get_leaves(tree, leaves=[]):
-    node = tree
-    if node.child1 != None:
-        leaves = get_leaves(node.child1, leaves)
-    if node.child2 != None:
-        leaves = get_leaves(node.child2, leaves)
+    def get_leaves(self, leaves=[]):
+        if self.child1 != None:
+            leaves = self.child1.get_leaves(leaves)
+        if self.child2 != None:
+            leaves = self.child2.get_leaves(leaves)
 
-    if node.child1 == None and node.child2 == None:
-        leaves.append(node)
+        if self.child1 == None and self.child2 == None:
+            if self not in leaves:
+                leaves.append(self)
     
-    return leaves
+        return leaves
 
     
-def get_level(tree, level, nodes=[]):
-    if tree == None:
+    def get_level(self, level, nodes=[]):
+        if self.level == level:
+            nodes.append(self)
+        if self.level < level:
+            if self.child1 != None:
+                nodes = self.child1.get_level(level, nodes)
+            if self.child2 != None:
+                nodes = self.child2.get_level(level, nodes)
         return nodes
-    if tree.level == level:
-        nodes.append(tree)
-    if tree.level < level:
-        nodes = get_level(tree.child1, level, nodes)
-        nodes = get_level(tree.child2, level, nodes)
-    return nodes
 
 
 def check_leaves(tree, leaves):
@@ -110,34 +109,35 @@ def check_leaves(tree, leaves):
     check_leaves(tree.child1, leaves)
     check_leaves(tree.child2, leaves)
 
+def check_all_DOFs_in_leaves(tree):
+    leaves = tree.get_leaves()
+    leave_DOFs = [DOF for leaf in leaves for DOF in leaf.DOFs]
+    assert(set(leave_DOFs) == set(tree.DOFs) and len(leave_DOFs) == len(tree.DOFs))
+
 
 # PROBLEM PARAMETERS
-N = 2000
+N = 1001
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
-tree = DOFTree(DOFs, 50)
+tree = DOFTree(DOFs, 80)
 
 
 # CHECK LEAF CONSTRUCTION
-leaves = get_leaves(tree)
-
-for i, leaf in enumerate(leaves):
-    assert(leaf.child1 == None)
-    assert(leaf.child2 == None)
-
+leaves = tree.get_leaves()
+check_all_DOFs_in_leaves(tree)
 check_leaves(tree, leaves)
 
-# PLOT A LEVEL
-lev = get_level(tree, 6)
+lev = tree.get_level(6)
+
 fig = plt.figure()
 fig.tight_layout()
 ax = fig.subplots(1)
 
-colors = plt.cm.rainbow(np.linspace(0, 1, len(lev)))
+colors = plt.cm.rainbow(np.linspace(0, 1, len(leaves)))
 np.random.shuffle(colors)
 
 
-for i, leaf in enumerate(lev):
+for i, leaf in enumerate(leaves):
     x = [DOF.pos_x for DOF in leaf.DOFs]
     y = [DOF.pos_y for DOF in leaf.DOFs]
     ax.scatter(x, y, color=colors[i])
