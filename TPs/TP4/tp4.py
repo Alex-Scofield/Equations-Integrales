@@ -102,6 +102,36 @@ class DOFTree():
         return nodes
 
 
+    def plot_leaves(self, ax):
+        leaves = self.get_leaves()
+        colors = plt.cm.rainbow(np.linspace(0, 1, len(leaves)))
+        np.random.shuffle(colors)
+
+        for i, leaf in enumerate(leaves):
+            x = [DOF.pos_x for DOF in leaf.DOFs]
+            y = [DOF.pos_y for DOF in leaf.DOFs]
+            ax.scatter(x, y, color=colors[i])
+
+        ax.set_title("DOF distribution by leaves")
+        ax.set_aspect('equal')
+        return ax
+
+    def plot_level(self, level, ax):
+        nodes = self.get_level(level)
+        colors = plt.cm.rainbow(np.linspace(0, 1, len(nodes)))
+        np.random.shuffle(colors)
+
+        for i, node in enumerate(nodes):
+            x = [DOF.pos_x for DOF in node.DOFs]
+            y = [DOF.pos_y for DOF in node.DOFs]
+            ax.scatter(x, y, color=colors[i])
+
+        ax.set_title(f"DOF distribution by node in level {level}")
+        ax.set_aspect('equal')
+
+
+
+
 def check_leaves(tree, leaves):
     if tree == None:
         return
@@ -116,7 +146,7 @@ def check_all_DOFs_in_leaves(tree):
 
 
 # PROBLEM PARAMETERS
-N = 1001
+N = 1000
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
 tree = DOFTree(DOFs, 80)
@@ -127,21 +157,16 @@ leaves = tree.get_leaves()
 check_all_DOFs_in_leaves(tree)
 check_leaves(tree, leaves)
 
-lev = tree.get_level(6)
+# PLOTS
+fig = plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+tree.plot_leaves(ax)
+fig.savefig("leaf_DOFs.png")
 
 fig = plt.figure()
 fig.tight_layout()
 ax = fig.subplots(1)
-
-colors = plt.cm.rainbow(np.linspace(0, 1, len(leaves)))
-np.random.shuffle(colors)
-
-
-for i, leaf in enumerate(leaves):
-    x = [DOF.pos_x for DOF in leaf.DOFs]
-    y = [DOF.pos_y for DOF in leaf.DOFs]
-    ax.scatter(x, y, color=colors[i])
-
-ax.set_aspect('equal')
-plt.show()
-
+level = 3
+tree.plot_level(level, ax)
+fig.savefig(f"level{level}_DOFs.png")
