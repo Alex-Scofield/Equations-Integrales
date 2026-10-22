@@ -15,6 +15,12 @@ class DOFTree():
         self.Nleaf = Nleaf
         self.child1, self.child2 = self.construct_children()
 
+    def rename_DOFs(self):
+        leaves = self.get_leaves([])
+        DOFs = [DOF for leaf in leaves for DOF in leaf.DOFs]
+        for i, DOF in enumerate(DOFs):
+           DOF.index = i
+
     def boundary_box(self):
         if len(self.DOFs) == 0:
             raise ValueError("Every inner node must have some DOFs")
@@ -78,7 +84,7 @@ class DOFTree():
         child2 = None
         return child1, child2
 
-    def get_leaves(self, leaves=[]):
+    def get_leaves(self, leaves):
         if self.child1 != None:
             leaves = self.child1.get_leaves(leaves)
         if self.child2 != None:
@@ -91,7 +97,7 @@ class DOFTree():
         return leaves
 
     
-    def get_level(self, level, nodes=[]):
+    def get_level(self, level, nodes):
         if self.level == level:
             nodes.append(self)
         if self.level < level:
@@ -103,7 +109,7 @@ class DOFTree():
 
 
     def plot_leaves(self, ax):
-        leaves = self.get_leaves()
+        leaves = self.get_leaves([])
         colors = plt.cm.rainbow(np.linspace(0, 1, len(leaves)))
         np.random.shuffle(colors)
 
@@ -117,7 +123,7 @@ class DOFTree():
         return ax
 
     def plot_level(self, level, ax):
-        nodes = self.get_level(level)
+        nodes = self.get_level(level, [])
         colors = plt.cm.rainbow(np.linspace(0, 1, len(nodes)))
         np.random.shuffle(colors)
 
@@ -129,6 +135,11 @@ class DOFTree():
         ax.set_title(f"DOF distribution by node in level {level}")
         ax.set_aspect('equal')
 
+    def depth(self):
+        # A slightly faster version is plausible (reduces the need to store and iterate through leaves)
+        # The deepest point is necessarily a leaf, so this method should work nonetheless
+        leaves = self.get_leaves([])
+        return max([leaf.level for leaf in leaves])
 
 
 
@@ -140,20 +151,20 @@ def check_leaves(tree, leaves):
     check_leaves(tree.child2, leaves)
 
 def check_all_DOFs_in_leaves(tree):
-    leaves = tree.get_leaves()
+    leaves = tree.get_leaves([])
     leave_DOFs = [DOF for leaf in leaves for DOF in leaf.DOFs]
     assert(set(leave_DOFs) == set(tree.DOFs) and len(leave_DOFs) == len(tree.DOFs))
 
 
 # PROBLEM PARAMETERS
-N = 1000
+N = 2**11
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
-tree = DOFTree(DOFs, 80)
-
+tree = DOFTree(DOFs, 40)
+tree.rename_DOFs() # TODO test this function
 
 # CHECK LEAF CONSTRUCTION
-leaves = tree.get_leaves()
+leaves = tree.get_leaves([])
 check_all_DOFs_in_leaves(tree)
 check_leaves(tree, leaves)
 
@@ -170,3 +181,18 @@ ax = fig.subplots(1)
 level = 3
 tree.plot_level(level, ax)
 fig.savefig(f"level{level}_DOFs.png")
+
+
+# PLOT RELATIONSHIP BETWEEN Nleaf and depth
+Nleafs = np.arange(1, N)
+depths = [DOFTree(DOFs, Nleaf).depth() for Nleaf in Nleafs]
+fig = plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+ax.scatter(Nleafs, depths, s=5)
+x = np.linspace(1, N, 1000)
+# TODO FIX AND ADD VLINES AT 1/2**n ax.plot(x, 1 + np.log2(N)  - np.log2(x), linestyle="--", c="r")
+ax.set_title(r"Depth of tree as a function of $N_{\text{leaf}}$")
+ax.set_xlabel(r"$N_{\text{leaf}}$")
+ax.set_ylabel("Depth")
+fig.savefig("tree_depths.png")
