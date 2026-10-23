@@ -310,7 +310,7 @@ def distance_box(X,Y):
 N = 2**11
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
-thetas_random=[random.uniform(0, 2*np.pi) for _ in range(N)]
+thetas_random=sorted([random.uniform(0, 2*np.pi) for _ in range(N)])
 DOFs_random = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas_random)]
 tree = DOFTree_middle(DOFs, 40)
 tree_random= DOFTree_middle(DOFs_random,40)
