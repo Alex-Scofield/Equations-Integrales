@@ -310,7 +310,7 @@ def distance_box(X,Y):
 N = 2**11
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
-thetas_random=sorted([random.uniform(0, 2*np.pi) for _ in range(N)])
+thetas_random=sorted(np.random.default_rng().vonmises(np.pi, 2.0, size=N)%(2*np.pi))
 DOFs_random = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas_random)]
 tree = DOFTree_middle(DOFs, 40)
 tree_random= DOFTree_middle(DOFs_random,40)
@@ -350,7 +350,6 @@ print("Depth tree median random: ", tree_median_random.depth())
 print("Last layer: ", list_node_median_random[-1])
 print("###########################")
 
-
 # PLOTS
 fig = plt.figure()
 fig.tight_layout()
@@ -382,7 +381,6 @@ fig.tight_layout()
 ax = fig.subplots(1)
 tree_median_random.plot_leaves(ax)
 fig.savefig("leaf_DOFs_median_random.png")
-
 
 
 # PLOT RELATIONSHIP BETWEEN Nleaf and depth
