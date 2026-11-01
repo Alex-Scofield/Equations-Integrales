@@ -1,0 +1,263 @@
+#include <iostream>
+#include <cmath>
+#include <numbers>
+#include <vector>
+#include <complex>
+#include <chrono> 
+#include <fstream>
+#include <numeric>
+#include <functional>
+#include <algorithm>
+#include <memory>
+#include <utility>
+
+using namespace std;
+using namespace std::literals::complex_literals;
+double eta= 3.0;
+
+//////////////////////////////////////////////////////
+////////////////// SPECIAL TYPE //////////////////////
+//////////////////////////////////////////////////////
+
+using Point = std::array<double, 2>;
+using cplx  = std::complex<double>;
+struct Segment { Point a, b; };
+struct DOF {
+    double pos_x;
+    double pos_y;
+    int index;
+};
+class DOFTree;
+std::array<double,4> Box_size(const DOFTree &X);
+double Node_size(const DOFTree &X);
+double Distance_box(const DOFTree &X, const DOFTree &Y);
+bool eta_admissible(const DOFTree &X, const DOFTree &Y, const double &eta);
+
+//////////////////////////////////////////////////////
+//////////////////// TREE CLASS //////////////////////
+//////////////////////////////////////////////////////
+
+// !!!!!!!!!!!!!!!!!!! NEED TO CHECK THAT THE DOFS
+// SO THE SIZE OF THE MESH IS A POWER OF 2 !!!!!!!!
+
+class DOFTree{
+    public:
+    std::vector<DOF> DOFs;
+    int Nleaf;
+    int level;
+    std::unique_ptr<DOFTree> child1;
+    std::unique_ptr<DOFTree> child2;
+    DOFTree(std::vector<DOF> dofs, std::vector<DOFTree*>& list_leaves, int nleaf, int lvl = 0) 
+        : DOFs(std::move(dofs)), Nleaf(nleaf), level(lvl) 
+        {
+            construct_children_middle(list_leaves);
+        }
+    private:
+    void construct_children_median(std::vector<DOFTree*>& list){
+        if (DOFs.size() % 2 !=0) {
+                throw std::invalid_argument("MESH NEED TO BE A POWER OF 2");
+            }
+        if (DOFs.size() <= static_cast<size_t>(Nleaf)){
+            list.push_back(this);
+            child1=nullptr;
+            child2=nullptr;
+            return;
+        }
+        int n = DOFs.size();
+        std::vector<DOF> DOFs1(DOFs.begin(), DOFs.begin()+ n/2);
+        std::vector<DOF> DOFs2(DOFs.begin()+n/2, DOFs.end());
+        child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+        child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+    }
+    void construct_children_middle(std::vector<DOFTree*>& list){
+        if (DOFs.size() <= static_cast<size_t>(Nleaf)){
+            list.push_back(this);
+            child1=nullptr;
+            child2=nullptr;
+            return;
+        }
+        std::vector<DOF> DOFs1;
+        std::vector<DOF> DOFs2;
+        std::array<double, 4>Box_val;
+        Box_val=Box_size(*this);
+        double cutoff_point=(Box_val[1]+ Box_val[0])/2;
+        std::function<double(DOF)> cut_direction = [](DOF X) { return X.pos_x; };
+        if (Box_val[1] - Box_val[0] < Box_val[3]- Box_val[2]){
+            cutoff_point=(Box_val[3]+ Box_val[2])/2;
+            cut_direction = [](DOF X) { return X.pos_y; };
+        }    
+        for (auto dof : this->DOFs){
+            if (cut_direction(dof)>cutoff_point){
+                DOFs1.push_back(dof);
+            }
+            else{
+                DOFs2.push_back(dof);
+            }
+        }
+        child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+        child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+    }
+};
+
+//////////////////////////////////////////////////////
+/////////////// CLUSTER FUNCTIONS ////////////////////
+//////////////////////////////////////////////////////
+
+std::array<double,4> Box_size(const DOFTree &X){
+    double min_x = X.DOFs[0].pos_x;
+    double max_x = X.DOFs[0].pos_x;
+    double min_y = X.DOFs[0].pos_y;
+    double max_y = X.DOFs[0].pos_y;
+    for (const auto& dof : X.DOFs) {
+        if (dof.pos_x < min_x) min_x = dof.pos_x;
+        if (dof.pos_x > max_x) max_x = dof.pos_x;
+        if (dof.pos_y < min_y) min_y = dof.pos_y;
+        if (dof.pos_y > max_y) max_y = dof.pos_y;
+    }
+    return {min_x, max_x, min_y, max_y};
+}
+
+double Node_size(const DOFTree &X){
+    if (X.DOFs.empty()) return 0.0;
+    std::array<double, 4> Box_val;
+    Box_val = Box_size(X);
+    return (Box_val[1]-Box_val[0])*(Box_val[1]-Box_val[0])+(Box_val[3]-Box_val[2])*(Box_val[3]-Box_val[2]);
+}
+
+double Distance_box(const DOFTree &X, const DOFTree &Y){
+    std::array<double, 4> Box_val_x;
+    Box_val_x = Box_size(X);
+    std::array<double, 4> Box_val_y;
+    Box_val_y = Box_size(Y);
+    double delta_x=std::max({0.0, Box_val_x[0] - Box_val_y[1], Box_val_y[0] - Box_val_x[1]});
+    double delta_y=std::max({0.0, Box_val_x[2] - Box_val_y[3], Box_val_y[2] - Box_val_x[3]});
+    return delta_x*delta_x+delta_y*delta_y;
+}
+
+bool eta_admissible(const DOFTree &X, const DOFTree &Y, const double &eta){
+    double min = Node_size(X)<Node_size(Y) ? Node_size(X) : Node_size(Y);
+    if (min<=eta*Distance_box(X,Y)){    
+        return true;
+    }
+    else return false;
+}
+
+
+//////////////////////////////////////////////////////
+//////////////////// CLASS TREE BOX //////////////////
+//////////////////////////////////////////////////////
+
+class H_matrix{
+    private:
+    void construct_bloc_matrix(const DOFTree &X, const DOFTree &Y){
+        if (eta_admissible(X, Y, eta)){
+            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y)});
+        }
+        else if((X.child1==nullptr&& X.child2==nullptr) || 
+        (Y.child1==nullptr&& Y.child2==nullptr)){
+            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y)});
+        }
+        else{
+            construct_bloc_matrix(*X.child1, *Y.child1);
+            construct_bloc_matrix(*X.child1, *Y.child2);
+            construct_bloc_matrix(*X.child2, *Y.child1);
+            construct_bloc_matrix(*X.child2, *Y.child2);
+        }
+    }
+    public:
+    std::vector<DOFTree*> &NODE_LIST;
+    std::vector<std::array<std::reference_wrapper<const DOFTree>,2>> LIST_BLOCK_MATRIX;
+    H_matrix(const DOFTree &TREE, std::vector<DOFTree*> &node_list )
+    :NODE_LIST(node_list) {
+        construct_bloc_matrix(TREE, TREE);
+    }
+};
+
+//////////////////////////////////////////////////////
+/////////////////////// MAIN /////////////////////////
+//////////////////////////////////////////////////////
+
+int main(){
+    int N=std::pow(2,13);
+    std::vector<DOF> DOFs(N);
+    for (int k=0; k<N; k++){
+        const auto theta= 2.0*std::numbers::pi*k/N;
+        DOFs[k]={std::cos(theta),std::sin(theta),k};
+    }
+    std::vector<DOFTree*> node_list;
+    DOFTree racine(DOFs, node_list, 40, 0);
+    int taille=node_list.size();
+    /*for (int i=0; i<taille; i++){
+        std::cout<< node_list[i]->level<<std::endl;
+    }*/
+    H_matrix h_matrice(racine, node_list);
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/////////////////////////////////DATA FOR PYTHON AI/////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // --- EXPORTATION DU PARTITIONNEMENT DE LA H-MATRICE (CONFORME PAIRES) ---
+    std::ofstream fichier_hmat("partition_hmatrice.bin", std::ios::binary);
+    if (!fichier_hmat) {
+        std::cerr << "Erreur : Impossible de créer le fichier de la H-Matrice." << std::endl;
+        return 1;
+    }
+
+    // 1. Écriture du nombre total de blocs
+    uint64_t nb_blocs = h_matrice.LIST_BLOCK_MATRIX.size(); 
+    fichier_hmat.write(reinterpret_cast<const char*>(&nb_blocs), sizeof(nb_blocs));
+
+    // 2. Écriture de chaque paire de cluster
+    for (const auto& paire_bloc : h_matrice.LIST_BLOCK_MATRIX) {
+        // CORRECTION ICI : On extrait la paire {Ligne, Colonne} depuis le std::array/std::pair
+        const DOFTree& noeud_row = paire_bloc[0].get(); 
+        const DOFTree& noeud_col = paire_bloc[1].get();
+
+        // Extraction des bornes géométriques des indices portés par chaque cluster
+        int row_min = noeud_row.DOFs.front().index;
+        int row_max = noeud_row.DOFs.back().index;
+        int col_min = noeud_col.DOFs.front().index;
+        int col_max = noeud_col.DOFs.back().index;
+        
+        // Calcul du critère d'admissibilité (1 = Rang faible / Bleu, 0 = Rang plein / Rouge)
+        bool admissible = eta_admissible(noeud_row, noeud_col, eta); 
+
+        // Écriture du bloc d'un seul coup
+        fichier_hmat.write(reinterpret_cast<const char*>(&row_min), sizeof(int));
+        fichier_hmat.write(reinterpret_cast<const char*>(&row_max), sizeof(int));
+        fichier_hmat.write(reinterpret_cast<const char*>(&col_min), sizeof(int));
+        fichier_hmat.write(reinterpret_cast<const char*>(&col_max), sizeof(int));
+        fichier_hmat.write(reinterpret_cast<const char*>(&admissible), sizeof(bool));
+    }
+
+    fichier_hmat.close();
+    std::cout << "Partitionnement H-Matrice exporté avec succès (" << nb_blocs << " blocs)." << std::endl;
+    std::cout << "Taille mesh " << N << std::endl; 
+
+    ////////////////////////////////////////////////////
+    //////////////////////////SHOW THE MESH/////////////
+    ////////////////////////////////////////////////////
+/*
+        std::ofstream fichier("arbre_feuilles.bin", std::ios::binary);
+    if (!fichier) {
+        std::cerr << "Erreur : Impossible de créer le fichier binaire." << std::endl;
+        return 1;
+    }
+    
+    // 1. Écriture du nombre total de feuilles
+    uint64_t nb_feuilles = node_list.size();
+    fichier.write(reinterpret_cast<const char*>(&nb_feuilles), sizeof(nb_feuilles));
+
+    // 2. Écriture des données de chaque feuille
+    for (const auto* feuille : node_list) {
+        // Taille de la feuille actuelle
+        uint64_t taille_feuille = feuille->DOFs.size();
+        fichier.write(reinterpret_cast<const char*>(&taille_feuille), sizeof(taille_feuille));
+
+        // Bloc mémoire des DOFs de la feuille d'un seul coup (ultra rapide)
+        fichier.write(reinterpret_cast<const char*>(feuille->DOFs.data()), taille_feuille * sizeof(DOF));
+    }
+
+    fichier.close();
+    std::cout << "Structure de l'arbre exportée avec succès (" << nb_feuilles << " feuilles)." << std::endl;
+    */
+    return 0;
+}
