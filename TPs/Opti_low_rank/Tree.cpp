@@ -50,7 +50,7 @@ class DOFTree{
     DOFTree(std::vector<DOF> dofs, std::vector<DOFTree*>& list_leaves, int nleaf, int lvl = 0) 
         : DOFs(std::move(dofs)), Nleaf(nleaf), level(lvl) 
         {
-            construct_children_middle(list_leaves);
+            construct_children_median(list_leaves);
         }
     private:
     void construct_children_median(std::vector<DOFTree*>& list){
@@ -82,7 +82,7 @@ class DOFTree{
         Box_val=Box_size(*this);
         double cutoff_point=(Box_val[1]+ Box_val[0])/2;
         std::function<double(DOF)> cut_direction = [](DOF X) { return X.pos_x; };
-        if (Box_val[1] - Box_val[0] < Box_val[3]- Box_val[2]){
+        if (abs(Box_val[1] - Box_val[0]) < abs(Box_val[3]- Box_val[2])){
             cutoff_point=(Box_val[3]+ Box_val[2])/2;
             cut_direction = [](DOF X) { return X.pos_y; };
         }    
@@ -93,6 +93,11 @@ class DOFTree{
             else{
                 DOFs2.push_back(dof);
             }
+        }
+        if (DOFs1.size()==0 || DOFs2.size()==0){
+            list.push_back(this);
+            child1=nullptr;
+            child2=nullptr;
         }
         child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
         child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
@@ -185,12 +190,25 @@ int main(){
         DOFs[k]={std::cos(theta),std::sin(theta),k};
     }
     std::vector<DOFTree*> node_list;
-    DOFTree racine(DOFs, node_list, 40, 0);
+    DOFTree racine(DOFs, node_list, std::pow(2, 5), 0);
     int taille=node_list.size();
     /*for (int i=0; i<taille; i++){
         std::cout<< node_list[i]->level<<std::endl;
     }*/
     H_matrix h_matrice(racine, node_list);
+    double sum=0.0;
+    for (const auto& pair_bloc :h_matrice.LIST_BLOCK_MATRIX){
+        const DOFTree& node_x = pair_bloc[0].get(); 
+        const DOFTree& node_y = pair_bloc[1].get();
+        int row_min = node_x.DOFs.front().index;
+        int row_max = node_x.DOFs.back().index;
+        int col_min = node_y.DOFs.front().index;
+        int col_max = node_y.DOFs.back().index;
+        sum+= (row_max-row_min+1)*(col_max-col_min+1);
+    }
+    std::cout<< std::setprecision(17) << "Valeur de la somme " << sum <<std::endl;
+    std::cout << std::setprecision(17) << "Valeur attendue de la somme " <<N*N<< std::endl;
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////DATA FOR PYTHON AI/////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -235,7 +253,7 @@ int main(){
     ////////////////////////////////////////////////////
     //////////////////////////SHOW THE MESH/////////////
     ////////////////////////////////////////////////////
-/*
+
         std::ofstream fichier("arbre_feuilles.bin", std::ios::binary);
     if (!fichier) {
         std::cerr << "Erreur : Impossible de créer le fichier binaire." << std::endl;
@@ -258,6 +276,6 @@ int main(){
 
     fichier.close();
     std::cout << "Structure de l'arbre exportée avec succès (" << nb_feuilles << " feuilles)." << std::endl;
-    */
+    
     return 0;
 }

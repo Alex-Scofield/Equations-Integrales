@@ -6,7 +6,7 @@ import os
 fichier_bin = "partition_hmatrice.bin"
 
 # Chemin de sortie pour l'image PNG
-output_png = "/Users/romain/Documents/GitHub/Equations-Integrales/Opti_low_rank/hmatrice_structure.png"
+output_png = "hmatrice_structure.png"
 
 
 if not os.path.exists(fichier_bin):
