@@ -307,7 +307,7 @@ def distance_box(X,Y):
     return np.sqrt(delta_x**2+delta_y**2)
 
 # PROBLEM PARAMETERS
-N = 2**11
+N = 2**10
 
 # DOF 
 thetas = np.linspace(0, 2*np.pi, N) 
@@ -327,6 +327,21 @@ tree_median_random.rename_DOFs()
 leaves = tree.get_leaves([])
 check_all_DOFs_in_leaves(tree)
 check_leaves(tree, leaves)
+
+# DOF SQUARE
+DOFsquare=[]
+for i in range(0,N//4+1):
+    DOFsquare.append(DOF(4*i/N, 1, i))
+for i in range(N//4+1,2*N//4):
+    DOFsquare.append(DOF(4*(i-N/4)/N, 0, i))
+for i in range(2*N//4,3*N//4):
+    DOFsquare.append(DOF(0, 4*(i-2*N/4)/N, i))
+for i in range(3*N//4,N):
+    DOFsquare.append(DOF(1, 4*(i-3*N/4)/N, i))
+tree_square_middle=DOFTree_middle(DOFsquare,40)
+tree_square_median=DOFTree_median(DOFsquare,40)
+
+
 
 #LIST NODE SIZE
 # list_node=node_size(tree)
@@ -407,6 +422,27 @@ ax.set_title("DOF distribution")
 ax.set_aspect('equal')
 fig.savefig("DOF_random.png")
 
+fig =plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+x = [dofs_classic.pos_x for dofs_classic in DOFsquare]
+y = [dofs_classic.pos_y for dofs_classic in DOFsquare]
+ax.scatter(x, y)
+ax.set_title("DOF distribution")
+ax.set_aspect('equal')
+fig.savefig("DOFsquare.png")
+
+fig = plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+tree_square_middle.plot_leaves(ax)
+fig.savefig("leaf_DOFsquare_middle.png")
+
+fig = plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+tree_square_median.plot_leaves(ax)
+fig.savefig("leaf_DOFsquare_median.png")
 
 # PLOT RELATIONSHIP BETWEEN Nleaf and depth
 Nleafs = np.arange(1, N)
