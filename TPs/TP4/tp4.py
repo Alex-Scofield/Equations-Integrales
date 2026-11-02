@@ -308,16 +308,21 @@ def distance_box(X,Y):
 
 # PROBLEM PARAMETERS
 N = 2**11
+
+# DOF 
 thetas = np.linspace(0, 2*np.pi, N) 
 DOFs = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas)]
 thetas_random=sorted(np.random.default_rng().vonmises(np.pi, 2.0, size=N)%(2*np.pi))
 DOFs_random = [DOF(np.cos(theta), np.sin(theta), i) for i, theta in enumerate(thetas_random)]
+# TREE 
 tree = DOFTree_middle(DOFs, 40)
 tree_random= DOFTree_middle(DOFs_random,40)
 tree_median= DOFTree_median(DOFs, 40)
 tree_median_random = DOFTree_median(DOFs_random, 40)
 tree.rename_DOFs() # TODO test this function
-
+tree_random.rename_DOFs()
+tree_median.rename_DOFs()
+tree_median_random.rename_DOFs()
 # CHECK LEAF CONSTRUCTION
 leaves = tree.get_leaves([])
 check_all_DOFs_in_leaves(tree)
@@ -337,18 +342,18 @@ list_node_median=node_size(tree_median)
 list_node_random=node_size(tree_random)
 list_node_median_random=node_size(tree_median_random)
 
-print("Depth tree: ", tree.depth())
-print("Last layer: ", list_node[-1])
-print("###########################")
-print("Depth tree median: ", tree_median.depth())
-print("Last layer: ", list_node_median[-1])
-print("###########################")
-print("Depth tree random: ", tree_random.depth())
-print("Last layer: ", list_node_random[-1])
-print("###########################")
-print("Depth tree median random: ", tree_median_random.depth())
-print("Last layer: ", list_node_median_random[-1])
-print("###########################")
+# print("Depth tree: ", tree.depth())
+# print("Last layer: ", list_node[-1])
+# print("###########################")
+# print("Depth tree median: ", tree_median.depth())
+# print("Last layer: ", list_node_median[-1])
+# print("###########################")
+# print("Depth tree random: ", tree_random.depth())
+# print("Last layer: ", list_node_random[-1])
+# print("###########################")
+# print("Depth tree median random: ", tree_median_random.depth())
+# print("Last layer: ", list_node_median_random[-1])
+# print("###########################")
 
 # PLOTS
 fig = plt.figure()
@@ -381,6 +386,26 @@ fig.tight_layout()
 ax = fig.subplots(1)
 tree_median_random.plot_leaves(ax)
 fig.savefig("leaf_DOFs_median_random.png")
+
+fig =plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+x = [dofs_classic.pos_x for dofs_classic in DOFs]
+y = [dofs_classic.pos_y for dofs_classic in DOFs]
+ax.scatter(x, y)
+ax.set_title("DOF distribution")
+ax.set_aspect('equal')
+fig.savefig("DOF.png")
+
+fig =plt.figure()
+fig.tight_layout()
+ax = fig.subplots(1)
+x = [dofs_classic.pos_x for dofs_classic in DOFs_random]
+y = [dofs_classic.pos_y for dofs_classic in DOFs_random]
+ax.scatter(x, y)
+ax.set_title("DOF distribution")
+ax.set_aspect('equal')
+fig.savefig("DOF_random.png")
 
 
 # PLOT RELATIONSHIP BETWEEN Nleaf and depth
