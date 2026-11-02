@@ -11,6 +11,7 @@
 #include <memory>
 #include <utility>
 
+
 using namespace std;
 using namespace std::literals::complex_literals;
 double eta= 3.0;
@@ -50,7 +51,8 @@ class DOFTree{
     DOFTree(std::vector<DOF> dofs, std::vector<DOFTree*>& list_leaves, int nleaf, int lvl = 0) 
         : DOFs(std::move(dofs)), Nleaf(nleaf), level(lvl) 
         {
-            construct_children_median(list_leaves);
+            construct_children_middle(list_leaves);
+            
         }
     private:
     void construct_children_median(std::vector<DOFTree*>& list){
@@ -63,11 +65,20 @@ class DOFTree{
             child2=nullptr;
             return;
         }
+        std::array<double, 4> Box_val = Box_size(*this);
+        double size_x = Box_val[1] - Box_val[0];
+        double size_y = Box_val[3] - Box_val[2];
         int n = DOFs.size();
         std::vector<DOF> DOFs1(DOFs.begin(), DOFs.begin()+ n/2);
         std::vector<DOF> DOFs2(DOFs.begin()+n/2, DOFs.end());
-        child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
-        child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        if(DOFs1[0].index<=DOFs2[0].index){
+            child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+            child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        }
+        else{
+            child2=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+            child1=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        }
     }
     void construct_children_middle(std::vector<DOFTree*>& list){
         if (DOFs.size() <= static_cast<size_t>(Nleaf)){
@@ -99,8 +110,14 @@ class DOFTree{
             child1=nullptr;
             child2=nullptr;
         }
-        child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
-        child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        if(DOFs1[0].index<=DOFs2[0].index){
+            child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+            child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        }
+        else{
+            child2=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1);
+            child1=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1);
+        }
     }
 };
 
@@ -148,6 +165,38 @@ bool eta_admissible(const DOFTree &X, const DOFTree &Y, const double &eta){
 }
 
 
+std::vector<DOFTree*> interclasser(std::vector<DOFTree*> A, std::vector<DOFTree*> B){
+    if(A.empty()){
+        return B;
+    }
+    if(B.empty()){
+        return A;
+    }
+    if(A[0]->DOFs.data()->index<=B[0]->DOFs.data()->index){
+        std::vector<DOFTree*> suite = interclasser(std::vector<DOFTree*>(A.begin() + 1, A.end()), B);
+        suite.insert(suite.begin(), std::move(A[0]));
+        return suite;
+    }
+    else{
+        std::vector<DOFTree*> suite = interclasser(A, std::vector<DOFTree*>(B.begin() + 1, B.end()));
+        suite.insert(suite.begin(), std::move(B[0]));
+        return suite;
+    }
+}
+std::vector<DOFTree*> tri_fusion_DOF(std::vector<DOFTree*>& T){
+    int size = T.size();
+    if (size<=1){
+        return T;
+    }
+    else{
+        std::vector<DOFTree*> A(T.begin(), T.begin()+size/2);
+        std::vector<DOFTree*> B(T.begin()+size/2, T.end());
+        A = tri_fusion_DOF(A); 
+        B = tri_fusion_DOF(B); 
+        return interclasser(std::move(A), std::move(B));
+    }
+}
+
 //////////////////////////////////////////////////////
 //////////////////// CLASS TREE BOX //////////////////
 //////////////////////////////////////////////////////
@@ -156,11 +205,11 @@ class H_matrix{
     private:
     void construct_bloc_matrix(const DOFTree &X, const DOFTree &Y){
         if (eta_admissible(X, Y, eta)){
-            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y)});
+            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y), 1});
         }
         else if((X.child1==nullptr&& X.child2==nullptr) || 
         (Y.child1==nullptr&& Y.child2==nullptr)){
-            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y)});
+            LIST_BLOCK_MATRIX.push_back({std::cref(X),std::cref(Y), 0});
         }
         else{
             construct_bloc_matrix(*X.child1, *Y.child1);
@@ -171,7 +220,7 @@ class H_matrix{
     }
     public:
     std::vector<DOFTree*> &NODE_LIST;
-    std::vector<std::array<std::reference_wrapper<const DOFTree>,2>> LIST_BLOCK_MATRIX;
+    std::vector<std::tuple<std::reference_wrapper<const DOFTree>, std::reference_wrapper<const DOFTree>, int>> LIST_BLOCK_MATRIX;
     H_matrix(const DOFTree &TREE, std::vector<DOFTree*> &node_list )
     :NODE_LIST(node_list) {
         construct_bloc_matrix(TREE, TREE);
@@ -182,20 +231,125 @@ class H_matrix{
 /////////////////////// MAIN /////////////////////////
 //////////////////////////////////////////////////////
 
-int main(){
+///MAIN IS MOSTLY AI
+
+int main() {
     int N=std::pow(2,13);
+    int Nleaf=std::pow(2, 5);
     std::vector<DOF> DOFs(N);
     for (int k=0; k<N; k++){
         const auto theta= 2.0*std::numbers::pi*k/N;
         DOFs[k]={std::cos(theta),std::sin(theta),k};
     }
+
+    int square_size= N;
+    std::vector<DOF> DOFsquare(square_size);
+    for (int i=0 ;i<=square_size/4; i++){
+        DOFsquare[i]={4.0*i/square_size, 1.0, i};
+    }
+    for (int i=square_size/4+1 ;i<2*square_size/4; i++){
+        DOFsquare[i]={4.0*(i-(square_size/4))/square_size, 0.0, i};
+    }
+    for (int i=2*square_size/4 ;i<3*square_size/4; i++){
+        DOFsquare[i]={0.0, 4.0*(i-(2*square_size/4))/square_size, i};
+    }
+    for (int i=3*square_size/4 ;i<square_size; i++){
+        DOFsquare[i]={1.0, 4.0*(i-(3*square_size/4))/square_size, i};
+    }
+
+    
     std::vector<DOFTree*> node_list;
-    DOFTree racine(DOFs, node_list, std::pow(2, 5), 0);
+    DOFTree racine(DOFsquare, node_list, Nleaf, 0);
+    node_list = tri_fusion_DOF(node_list);
+
+    H_matrix h_mat(racine, node_list);
+    double sum=0.0;
+    for (const auto& pair_bloc :h_mat.LIST_BLOCK_MATRIX){
+         const DOFTree& node_x = std::get<0>(pair_bloc).get(); 
+        const DOFTree& node_y = std::get<1>(pair_bloc).get();
+         int est_admissible  = std::get<2>(pair_bloc);
+        int row_min = node_x.DOFs.front().index;
+        int row_max = node_x.DOFs.back().index;
+        int col_min = node_y.DOFs.front().index;
+        int col_max = node_y.DOFs.back().index;
+        sum+= (row_max-row_min+1)*(col_max-col_min+1);
+    }
+    std::cout<< std::setprecision(17) << "Valeur de la somme " << sum <<std::endl;
+    std::cout << std::setprecision(17) << "Valeur attendue de la somme " <<N*N<< std::endl;
+
+
+    std::ofstream fichier("matrix_partition.txt");
+    if (!fichier.is_open()) {
+        std::cerr << "Erreur d'ouverture du fichier !" << std::endl;
+        return 1;
+    }
+
+    for (const auto& block : h_mat.LIST_BLOCK_MATRIX) {
+        // Extraction des éléments du tuple avec std::get
+        const DOFTree& X = std::get<0>(block).get();
+        const DOFTree& Y = std::get<1>(block).get();
+        int est_admissible = std::get<2>(block);
+
+        int min_idx_x = X.DOFs[0].index; int max_idx_x = X.DOFs[0].index;
+        for (const auto& d : X.DOFs) {
+            if (d.index < min_idx_x) min_idx_x = d.index;
+            if (d.index > max_idx_x) max_idx_x = d.index;
+        }
+
+        int min_idx_y = Y.DOFs[0].index; int max_idx_y = Y.DOFs[0].index;
+        for (const auto& d : Y.DOFs) {
+            if (d.index < min_idx_y) min_idx_y = d.index;
+            if (d.index > max_idx_y) max_idx_y = d.index;
+        }
+
+        // Format : min_X max_X min_Y max_Y type
+        fichier << min_idx_x << " " << max_idx_x << " " << min_idx_y << " " << max_idx_y << " " << est_admissible << "\n";
+    }
+
+    fichier.close();
+    std::cout << "Fichier exporte avec succes !" << std::endl;
+    return 0;
+}
+
+
+/*
+int main(){
+    int N=std::pow(2,6);
+    std::vector<DOF> DOFs(N);
+    for (int k=0; k<N; k++){
+        const auto theta= 2.0*std::numbers::pi*k/N;
+        DOFs[k]={std::cos(theta),std::sin(theta),k};
+    }
+
+    int square_size= N;
+    std::vector<DOF> DOFsquare(square_size);
+    for (int i=0 ;i<=square_size/4; i++){
+        DOFsquare[i]={4.0*i/square_size, 1.0, i};
+    }
+    for (int i=square_size/4+1 ;i<2*square_size/4; i++){
+        DOFsquare[i]={4.0*(i-(square_size/4))/square_size, 0.0, i};
+    }
+    for (int i=2*square_size/4 ;i<3*square_size/4; i++){
+        DOFsquare[i]={0.0, 4.0*(i-(2*square_size/4))/square_size, i};
+    }
+    for (int i=3*square_size/4 ;i<square_size; i++){
+        DOFsquare[i]={1.0, 4.0*(i-(3*square_size/4))/square_size, i};
+    }
+
+    
+    std::vector<DOFTree*> node_list;
+    DOFTree racine(DOFsquare, node_list, std::pow(2, 3), 0);
+    //node_list = tri_fusion_DOF(node_list);    
     int taille=node_list.size();
-    /*for (int i=0; i<taille; i++){
-        std::cout<< node_list[i]->level<<std::endl;
-    }*/
+    for (int i=0; i<taille; i++){
+        std::cout<< node_list[i]->DOFs.data()->index<<std::endl;
+    }
     H_matrix h_matrice(racine, node_list);
+
+    std::cout<< "taille matrice "<<h_matrice.LIST_BLOCK_MATRIX.size()<<std::endl;
+    std::cout<< "N "<<N<<std::endl;
+    std::cout<< "profondeur "<< std::log2(N/4)<<std::endl;
+
     double sum=0.0;
     for (const auto& pair_bloc :h_matrice.LIST_BLOCK_MATRIX){
         const DOFTree& node_x = pair_bloc[0].get(); 
@@ -276,6 +430,24 @@ int main(){
 
     fichier.close();
     std::cout << "Structure de l'arbre exportée avec succès (" << nb_feuilles << " feuilles)." << std::endl;
-    
+    //FOR SQUARE
+    // --- CODE D'EXPORTATION ---
+    std::ofstream file("dof_data.csv");
+    if (!file.is_open()) {
+        std::cerr << "Erreur lors de l'ouverture du fichier !" << std::endl;
+        return 1;
+    }
+
+    // Écriture de l'en-tête (header)
+    file << "x,y,id\n";
+
+    // Écriture des données
+    for (const auto& dof : DOFsquare) {
+        file << dof.pos_x << "," << dof.pos_y << "," << dof.index << "\n";
+    }
+
+    file.close();
+    std::cout << "Donnees exportees avec succes dans dof_data.csv" << std::endl;
+
     return 0;
-}
+}*/
