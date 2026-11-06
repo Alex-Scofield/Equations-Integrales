@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
-def plot_h_matrix(filename):
+def plot_h_matrix(filename, output_png="hmatrice_structure.png"):
     fig, ax = plt.subplots(figsize=(8, 8))
     max_val = 0
     
@@ -42,6 +42,15 @@ def plot_h_matrix(filename):
     plt.xlabel("Indices Cible Y")
     plt.ylabel("Indices Source X")
     plt.grid(True, which='both', linestyle='--', alpha=0.3)
+    
+    # --- SAUVEGARDE EN PNG ---
+    # dpi=300 garantit une image nette pour vos rapports de TP
+    # bbox_inches='tight' empêche le rognage des axes ou de la légende
+    plt.savefig(output_png, dpi=300, bbox_inches='tight')
+    print(f"Image enregistrée avec succès sous : {output_png}")
+    
+    # Facultatif : vous pouvez commenter plt.show() si vous exécutez le script 
+    # en boucle ou à distance et que vous ne voulez pas ouvrir de fenêtre
     plt.show()
 
 if __name__ == "__main__":
