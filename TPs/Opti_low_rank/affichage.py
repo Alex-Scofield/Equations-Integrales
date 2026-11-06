@@ -1,6 +1,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 import os
+import colorsys
 
 
 
@@ -37,22 +38,60 @@ with open(fichier_bin, "rb") as f:
 # --- CONFIGURATION DU TRACÉ MATPLOTLIB ---
 plt.figure(figsize=(9, 9))
 ax = plt.subplot(111, aspect='equal')
-cmap = plt.get_cmap('gist_rainbow')
+
+# Génération de couleurs distinctes et éclatantes
+# On génère 'nb_feuilles' teintes également réparties entre 0 et 1
+nb_feuilles = len(feuilles_data)
+couleurs = []
+for i in range(nb_feuilles):
+    # Teinte répartie, Saturation forte (0.9), Luminosité excellente (0.9)
+    rgb = colorsys.hsv_to_rgb(i / nb_feuilles, 0.9, 0.9)
+    couleurs.append(rgb)
+
+# Mélange pseudo-aléatoire pour éviter que deux feuilles voisines 
+# dans le tableau aient une teinte trop proche
+np.random.seed(42)  # Fixe la graine pour avoir le même rendu à chaque run
+np.random.shuffle(couleurs)
 
 # Affichage géométrique
 for idx, feuilles in enumerate(feuilles_data):
-    # Si l'indice est pair -> Vert, si impair -> Magenta
-    couleur_alt = 'limegreen' if idx % 2 == 0 else 'darkmagenta'
-    
     ax.scatter(
         feuilles['pos_x'], 
         feuilles['pos_y'], 
-        color=couleur_alt, 
-        s=25
+        color=couleurs[idx], 
+        s=25,
+        label=f"Feuille {idx}" if nb_feuilles <= 8 else "" # Légende uniquement si peu de feuilles
     )
+
 ax.set_title(f"Visualisation des {nb_feuilles} feuilles lues depuis le C++")
 ax.set_xlabel("X")
 ax.set_ylabel("Y")
 ax.grid(True, linestyle='--', alpha=0.5)
 
+if nb_feuilles <= 8:
+    ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+
+plt.tight_layout()
 plt.show()
+
+# plt.figure(figsize=(9, 9))
+# ax = plt.subplot(111, aspect='equal')
+# cmap = plt.get_cmap('gist_rainbow')
+
+# # Affichage géométrique
+# for idx, feuilles in enumerate(feuilles_data):
+#     # Si l'indice est pair -> Vert, si impair -> Magenta
+#     couleur_alt = 'limegreen' if idx % 2 == 0 else 'darkmagenta'
+    
+#     ax.scatter(
+#         feuilles['pos_x'], 
+#         feuilles['pos_y'], 
+#         color=couleur_alt, 
+#         s=25
+#     )
+# ax.set_title(f"Visualisation des {nb_feuilles} feuilles lues depuis le C++")
+# ax.set_xlabel("X")
+# ax.set_ylabel("Y")
+# ax.grid(True, linestyle='--', alpha=0.5)
+
+# plt.show()
