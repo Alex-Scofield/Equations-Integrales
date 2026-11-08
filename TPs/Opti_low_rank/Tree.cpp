@@ -353,6 +353,8 @@ class DOFTree{
             child2=nullptr;
             return;
         }
+        tri_fusion_DOF(DOFs1, direction_x);
+        tri_fusion_DOF(DOFs2, direction_x);
         if(DOFs1.size()==DOFs2.size()+2 && (position_bool(DOFs1.back(), not direction_x)<=position_bool(DOFs2.front(), not direction_x))){
             DOFs2.push_back(DOFs1.front());
             DOFs1.erase(DOFs1.begin() , DOFs1.begin()+1);
@@ -370,7 +372,7 @@ class DOFTree{
             DOFs2.erase(DOFs2.end() - 1, DOFs2.end());
         }
         
-        if (DOFs1[0].index<=DOFs2[0].index){
+        if (position_bool(DOFs1.back(), not direction_x)<=position_bool(DOFs2.front(), not direction_x)){
             child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1, method_);
             child2=std::make_unique<DOFTree>(std::move(DOFs2), list, Nleaf, level + 1, method_);
         }
@@ -460,7 +462,7 @@ class H_matrix{
 /////////////////////// MAIN /////////////////////////
 //////////////////////////////////////////////////////
 
-///MAIN IS MOSTLY AI
+///MAIN IS AI
 
 
 // Réindexe les DOFs de tous les nœuds de l'arbre.
@@ -524,6 +526,7 @@ void run_case(
     // 3. On applique la nouvelle numérotation à TOUS les nœuds.
     // C'est important car les blocs de la H-matrice peuvent
     // contenir des nœuds qui ne sont pas des feuilles.
+    //reindex_tree(racine, old_to_new);
     reindex_tree(racine, old_to_new);
 
     // 4. Association nouvel indice -> numéro de feuille
@@ -727,6 +730,23 @@ int main() {
             generator
         );
 
+        // =========================================
+        // 3. Square side shuffled
+        // =========================================
+
+        std::vector<DOF> DOFsquare_shuffled(N);
+        for (int i=0 ;i<=N/4; i++){
+            DOFsquare_shuffled[i]={4.0*i/N, 1.0, i};
+        }
+        for (int i=N/4 ;i<2*N/4; i++){
+            DOFsquare_shuffled[i]={1.0, 4.0*(i+1-(N/4))/N, i};
+        }
+        for (int i=2*N/4 ;i<3*N/4; i++){
+            DOFsquare_shuffled[i]={4.0*(3*N/4-i)/N, 0.0, i};
+        }
+        for (int i=3*N/4 ;i<N; i++){
+            DOFsquare_shuffled[i]={0.0, 4.0*(i-(3*N/4))/N, i};
+        }
 
         // =========================================
         // 4. METHODES DE CONSTRUCTION
@@ -760,6 +780,12 @@ int main() {
             run_case(
                 DOFs_random_square,
                 "random_square_" + method_name,
+                method
+            );
+
+            run_case(
+                DOFsquare_shuffled,
+                "square_shuffled_" + method_name,
                 method
             );
         }

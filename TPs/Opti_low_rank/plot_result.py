@@ -26,7 +26,11 @@ CONFIGURATIONS = [
 
     "random_square_median",
     "random_square_middle",
-    "random_square_mixte"
+    "random_square_mixte",
+
+    "square_shuffled_median",
+    "square_shuffled_middle",
+    "square_shuffled_mixte"
 ]
 
 PLOTS_DIR = Path("plots")
