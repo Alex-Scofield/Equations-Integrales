@@ -230,6 +230,13 @@ class DOFTree{
             return;
         }
         int n = DOFs.size();
+        std::array<double, 4>Box_val;
+        Box_val=Box_size(*this);
+        bool direction_x=true;
+        if (abs(Box_val[1] - Box_val[0]) <= abs(Box_val[3]- Box_val[2])){
+            direction_x=false;
+        }
+        tri_fusion_DOF(DOFs, direction_x);
         std::vector<DOF> DOFs1(DOFs.begin(), DOFs.begin()+ n/2);
         std::vector<DOF> DOFs2(DOFs.begin()+n/2, DOFs.end());
         child1=std::make_unique<DOFTree>(std::move(DOFs1), list, Nleaf, level + 1, method_);
@@ -526,7 +533,6 @@ void run_case(
     // 3. On applique la nouvelle numérotation à TOUS les nœuds.
     // C'est important car les blocs de la H-matrice peuvent
     // contenir des nœuds qui ne sont pas des feuilles.
-    //reindex_tree(racine, old_to_new);
     reindex_tree(racine, old_to_new);
 
     // 4. Association nouvel indice -> numéro de feuille
