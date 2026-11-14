@@ -10,16 +10,17 @@ Eigen::MatrixXcd Trace_Solver::A_construction_p_hdd(const std::vector<Segment> &
 const{
     int N=segs.size();
     Eigen::MatrixXcd A(N, N);
-    cplx c= 1i/4.0 -1/(2*std::numbers::pi)*(std::log(variables::k/2)+variables::GAMMA_EULER);
+    const Point diff={ segs[0].b[0] - segs[0].a[0], segs[0].b[1] - segs[0].a[1] };
+    cplx c= (1i/4.0 -1/(2*std::numbers::pi)*(std::log(variables::k/2)+variables::GAMMA_EULER))*std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
     for (int i=0; i<N; i++){
-        for (int j=0; j<N; j++){
+        auto lambda_x= [&segs, i](Point x){return quad.green_segment_quadrature(x, segs[i].a, segs[i].b); };
+        for (int j=0; j<i; j++){
             if (j!=i){
-                auto lambda_x= [&segs, i](Point x){return quad.green_segment_quadrature(x, segs[i].a, segs[i].b); };
                 A(i,j)=quad.segment_quadrature(lambda_x , segs[j].a, segs[j].b);
+                A(j,i)=A(i,j);
             }
         }
-        const Point diff={ segs[i].b[0] - segs[i].a[0], segs[i].b[1] - segs[i].a[1] };
-        A(i,i)=c*std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
+        A(i,i)=c;
     }
     return A;
 } 
