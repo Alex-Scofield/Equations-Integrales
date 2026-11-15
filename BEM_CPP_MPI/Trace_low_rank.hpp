@@ -5,6 +5,8 @@
 
 extern Quadrature quad;
 double eta= 3.0;
+extern int myRank;
+extern int nbTask;
 
 //////////////////////////////////////////////////////
 ////////////////// SPECIAL TYPE //////////////////////
@@ -65,7 +67,7 @@ class DOFTree{
         std::array<double, 4>Box_val;
         Box_val=Box_size(*this);
         bool direction_x=true;
-        if (abs(Box_val[1] - Box_val[0]) <= abs(Box_val[3]- Box_val[2])){
+        if (std::abs(Box_val[1] - Box_val[0]) <= std::abs(Box_val[3]- Box_val[2])){
             direction_x=false;
         }
         auto mid = DOFs.begin() + n / 2;
@@ -130,42 +132,79 @@ bool eta_admissible(const DOFTree &X, const DOFTree &Y, const double &eta){
 class Tree_Box{
     private:
     void construct_bloc(const DOFTree &X, const DOFTree &Y){
-        if (eta_admissible(X, Y, eta)){
-            std::vector<int>indices_X;
-            std::vector<int>indices_Y;
-            indices_X.reserve(X.DOFs.size());
-            indices_Y.reserve(Y.DOFs.size());
-            for (int i=0; i<X.DOFs.size(); i++){
-                indices_X.push_back(X.DOFs[i].index);
+        const bool is_diag =(&X==&Y);
+        if(is_diag ){
+            if (eta_admissible(X, Y, eta)){
+                std::vector<int>indices_X;
+                std::vector<int>indices_Y;
+                indices_X.reserve(X.DOFs.size());
+                indices_Y.reserve(Y.DOFs.size());
+                for (int i=0; i<X.DOFs.size(); i++){
+                    indices_X.push_back(X.DOFs[i].index);
+                }
+                for (int i=0; i<Y.DOFs.size(); i++){
+                    indices_Y.push_back(Y.DOFs[i].index);
+                }
+                LIST_BLOCK_MATRIX_ADMISSIBLES.push_back({std::move(indices_X), std::move(indices_Y)});
             }
-            for (int i=0; i<Y.DOFs.size(); i++){
-                indices_Y.push_back(Y.DOFs[i].index);
+            else if((X.child1==nullptr&& X.child2==nullptr) || (Y.child1==nullptr&& Y.child2==nullptr)){
+                std::vector<int>indices_X;
+                std::vector<int>indices_Y;
+                indices_X.reserve(X.DOFs.size());
+                indices_Y.reserve(Y.DOFs.size());
+                for (int i=0; i<X.DOFs.size(); i++){
+                    indices_X.push_back(X.DOFs[i].index);
+                }
+                for (int i=0; i<Y.DOFs.size(); i++){
+                    indices_Y.push_back(Y.DOFs[i].index);
+                }
+                LIST_BLOCK_MATRIX_DIAG.push_back({std::move(indices_X), std::move(indices_Y)});
             }
-            LIST_BLOCK_MATRIX_ADMISSIBLES.push_back({std::move(indices_X), std::move(indices_Y)});
-        }
-        else if((X.child1==nullptr&& X.child2==nullptr) || (Y.child1==nullptr&& Y.child2==nullptr)){
-            std::vector<int>indices_X;
-            std::vector<int>indices_Y;
-            indices_X.reserve(X.DOFs.size());
-            indices_Y.reserve(Y.DOFs.size());
-            for (int i=0; i<X.DOFs.size(); i++){
-                indices_X.push_back(X.DOFs[i].index);
+            else{
+                construct_bloc(*X.child1, *Y.child1);
+                construct_bloc(*X.child1, *Y.child2);
+                construct_bloc(*X.child2, *Y.child2);
             }
-            for (int i=0; i<Y.DOFs.size(); i++){
-                indices_Y.push_back(Y.DOFs[i].index);
-            }
-            LIST_BLOCK_MATRIX_NON_ADMISSIBLES.push_back({std::move(indices_X), std::move(indices_Y)});
         }
         else{
-            construct_bloc(*X.child1, *Y.child1);
-            construct_bloc(*X.child1, *Y.child2);
-            construct_bloc(*X.child2, *Y.child1);
-            construct_bloc(*X.child2, *Y.child2);
+            if (eta_admissible(X, Y, eta)){
+                std::vector<int>indices_X;
+                std::vector<int>indices_Y;
+                indices_X.reserve(X.DOFs.size());
+                indices_Y.reserve(Y.DOFs.size());
+                for (int i=0; i<X.DOFs.size(); i++){
+                    indices_X.push_back(X.DOFs[i].index);
+                }
+                for (int i=0; i<Y.DOFs.size(); i++){
+                    indices_Y.push_back(Y.DOFs[i].index);
+                }
+                LIST_BLOCK_MATRIX_ADMISSIBLES.push_back({std::move(indices_X), std::move(indices_Y)});
+            }
+            else if((X.child1==nullptr&& X.child2==nullptr) || (Y.child1==nullptr&& Y.child2==nullptr)){
+                std::vector<int>indices_X;
+                std::vector<int>indices_Y;
+                indices_X.reserve(X.DOFs.size());
+                indices_Y.reserve(Y.DOFs.size());
+                for (int i=0; i<X.DOFs.size(); i++){
+                    indices_X.push_back(X.DOFs[i].index);
+                }
+                for (int i=0; i<Y.DOFs.size(); i++){
+                    indices_Y.push_back(Y.DOFs[i].index);
+                }
+                LIST_BLOCK_MATRIX_NON_ADMISSIBLES.push_back({std::move(indices_X), std::move(indices_Y)});
+            }
+            else{
+                construct_bloc(*X.child1, *Y.child1);
+                construct_bloc(*X.child1, *Y.child2);
+                construct_bloc(*X.child2, *Y.child1);
+                construct_bloc(*X.child2, *Y.child2);
+            }
         }
     }
     public:
     std::vector<std::array<std::vector<int>, 2>> LIST_BLOCK_MATRIX_NON_ADMISSIBLES;
     std::vector<std::array<std::vector<int>, 2>> LIST_BLOCK_MATRIX_ADMISSIBLES;
+    std::vector<std::array<std::vector<int>, 2>> LIST_BLOCK_MATRIX_DIAG;
     Tree_Box(const DOFTree &TREE)
     {
         construct_bloc(TREE, TREE);
@@ -183,7 +222,8 @@ cplx eval_point(const std::vector<Segment> &segs, const int &i, const int &j){
     }
     else{
         const Point diff={ segs[0].b[0] - segs[0].a[0], segs[0].b[1] - segs[0].a[1] };
-        return (1i/4.0 -1/(2*std::numbers::pi)*(std::log(variables::k/2)+variables::GAMMA_EULER))*std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
+        const double h_2=std::hypot(diff[0], diff[1])*std::hypot(diff[0], diff[1]);
+        return (1i/4.0 -1/(2*std::numbers::pi)*(std::log(variables::k/2)+variables::GAMMA_EULER+std::log(std::sqrt(h_2))+ 3./2. ))*h_2;
     }
 }
 
@@ -302,41 +342,69 @@ std::array<Eigen::MatrixXcd, 2>aca_pp(const std::vector<Segment> &segs, const st
 //////////////////////////////////////////////////////
 
 struct Dense{
-    std::vector<int> Indices_X;
-    std::vector<int> Indices_Y;
+    const std::vector<int>* Indices_X;
+    const std::vector<int>* Indices_Y;
     Eigen::MatrixXcd Matrice_dense_X_Y;
 };
 
 struct Low_Rank{
-    std::vector<int> Indices_X;
-    std::vector<int> Indices_Y;
+    const std::vector<int>* Indices_X;
+    const std::vector<int>* Indices_Y;
     std::array<Eigen::MatrixXcd, 2> UV;
 };
 
 class H_Matrix{
     private:
     std::vector<Dense> list_dense;
+    std::vector<Dense> list_diag;
     std::vector<Low_Rank> list_low_rank;
     void Matrix_Storage(const std::vector<Segment> &segs, const Tree_Box &Mesh_Tesselation, const double &eps){
-        list_dense.reserve(Mesh_Tesselation.LIST_BLOCK_MATRIX_NON_ADMISSIBLES.size());
-        for (const auto& Pair : Mesh_Tesselation.LIST_BLOCK_MATRIX_NON_ADMISSIBLES){
-            const auto& Index_X = Pair[0];
-            const auto& Index_Y = Pair[1];
-            int size_x = Index_X.size();
-            int size_y = Index_Y.size();
-            Eigen::MatrixXcd M(size_x, size_y);
-            for (int i=0; i<size_x; i++){
-                for (int j=0; j<size_y; j++){
-                    M(i,j)= eval_point(segs, Index_X[i], Index_Y[j]);
+        const int size_non_admissible=Mesh_Tesselation.LIST_BLOCK_MATRIX_NON_ADMISSIBLES.size();
+        list_dense.reserve((size_non_admissible / nbTask) + 1);
+        for (int k=0; k<size_non_admissible;k++){
+            if(k%nbTask==myRank){
+                const auto& Pair= Mesh_Tesselation.LIST_BLOCK_MATRIX_NON_ADMISSIBLES[k];
+                const auto& Index_X = Pair[0];
+                const auto& Index_Y = Pair[1];
+                int size_x = Index_X.size();
+                int size_y = Index_Y.size();
+                Eigen::MatrixXcd M(size_x, size_y);
+                for (int i=0; i<size_x; i++){
+                    for (int j=0; j<size_y; j++){
+                        M(i,j)= eval_point(segs, Index_X[i], Index_Y[j]);
+                    }
                 }
+                list_dense.push_back({&Index_X, &Index_Y, std::move(M)});
             }
-            list_dense.push_back({Index_X, Index_Y, std::move(M)});
         }
-        list_low_rank.reserve(Mesh_Tesselation.LIST_BLOCK_MATRIX_ADMISSIBLES.size());
-        for (const auto& Pair : Mesh_Tesselation.LIST_BLOCK_MATRIX_ADMISSIBLES){
-            const auto& Index_X = Pair[0];
-            const auto& Index_Y = Pair[1];
-            list_low_rank.push_back({Index_X, Index_Y, aca_pp(segs, Index_X, Index_Y, eps)});
+        const int size_diag=Mesh_Tesselation.LIST_BLOCK_MATRIX_DIAG.size();
+        list_diag.reserve((size_diag/nbTask)+1);
+        for (int k=0; k<size_diag; k++){
+            if(k%nbTask==myRank){
+                const auto& Pair=Mesh_Tesselation.LIST_BLOCK_MATRIX_DIAG[k];
+                const auto& Index_X = Pair[0];
+                const auto& Index_Y = Pair[1];
+                int size_x = Index_X.size();
+                int size_y = Index_Y.size();
+                Eigen::MatrixXcd M(size_x, size_y);
+                for (int i=0; i<size_x; i++){
+                    for (int j=0; j<i; j++){
+                        M(i,j)= eval_point(segs, Index_X[i], Index_Y[j]);
+                        M(j,i)=M(i,j);
+                    }
+                }
+                list_diag.push_back({&Index_X, &Index_Y, std::move(M)});
+            }
+        }
+        const int size_admissible=Mesh_Tesselation.LIST_BLOCK_MATRIX_ADMISSIBLES.size();
+        list_low_rank.reserve((size_admissible/nbTask)+1);
+        for (int k=0; k<size_admissible; k++){
+            if(k%nbTask==myRank){
+                const auto& Pair=Mesh_Tesselation.LIST_BLOCK_MATRIX_ADMISSIBLES[k];
+                const auto& Index_X = Pair[0];
+                const auto& Index_Y = Pair[1];
+                list_low_rank.push_back({&Index_X, &Index_Y, aca_pp(segs, Index_X, Index_Y, eps)});
+            }
         }
         return;
     }
@@ -347,27 +415,61 @@ class H_Matrix{
     }
     Eigen::VectorXcd Hmatvec(const Eigen::VectorXcd &x) const{
         int x_size= x.size();
-        Eigen::VectorXcd result = Eigen::VectorXcd::Zero(x_size);
+        Eigen::VectorXcd result_loc = Eigen::VectorXcd::Zero(x_size);
+        Eigen::VectorXcd result(x_size);
         for (const auto& dense : list_dense){
-            Eigen::VectorXcd x_loc(dense.Indices_Y.size());
-            for (int j=0; j< dense.Indices_Y.size(); j++){
-                x_loc(j) = x(dense.Indices_Y[j]);
+            const auto& index_x =*dense.Indices_X;
+            const auto& index_y =*dense.Indices_Y;
+            Eigen::VectorXcd x_loc(index_y.size());
+            for (int j=0; j< index_y.size(); j++){
+                x_loc(j) = x(index_y[j]);
+            }
+            Eigen::VectorXcd x_loc_transpose(index_x.size());
+            for (int j=0; j< index_x.size(); j++){
+                x_loc_transpose(j) = x(index_x[j]);
             }
             Eigen::VectorXcd y_loc = dense.Matrice_dense_X_Y * x_loc;
-            for (int i=0; i< dense.Indices_X.size(); i++){
-                result[dense.Indices_X[i]]+=y_loc[i];
+            Eigen::VectorXcd y_loc_transpose = dense.Matrice_dense_X_Y.transpose() * x_loc_transpose;
+            for (int i=0; i< index_x.size(); i++){
+                result_loc[index_x[i]]+=y_loc[i];
+            }
+            for (int i=0; i< index_y.size(); i++){
+                result_loc[index_y[i]]+=y_loc_transpose[i];
+            }
+        }
+        for (const auto& diag : list_diag){
+            const auto& index_x =*diag.Indices_X;
+            const auto& index_y =*diag.Indices_Y;
+            Eigen::VectorXcd x_loc(index_y.size());
+            for (int j=0; j< index_y.size(); j++){
+                x_loc(j) = x(index_y[j]);
+            }
+            Eigen::VectorXcd y_loc = diag.Matrice_dense_X_Y * x_loc;
+            for (int i=0; i< index_x.size(); i++){
+                result_loc[index_x[i]]+=y_loc[i];
             }
         }
         for (const auto& low_rank : list_low_rank){
-            Eigen::VectorXcd x_loc(low_rank.Indices_Y.size());
-            for (int j=0; j< low_rank.Indices_Y.size(); j++){
-                x_loc(j) = x(low_rank.Indices_Y[j]);
+            const auto& index_x =*low_rank.Indices_X;
+            const auto& index_y =*low_rank.Indices_Y;
+            Eigen::VectorXcd x_loc(index_y.size());
+            for (int j=0; j< index_y.size(); j++){
+                x_loc(j) = x(index_y[j]);
+            }
+            Eigen::VectorXcd x_loc_transpose(index_x.size());
+            for (int j=0; j< index_x.size(); j++){
+                x_loc_transpose(j) = x(index_x[j]);
             }
             Eigen::VectorXcd y_loc = low_rank.UV[0]*(low_rank.UV[1].transpose()*x_loc);
-            for (int i=0; i< low_rank.Indices_X.size(); i++){
-                result[low_rank.Indices_X[i]]+=y_loc[i];
+            Eigen::VectorXcd y_loc_transpose = low_rank.UV[1]*(low_rank.UV[0].transpose()*x_loc_transpose);
+            for (int i=0; i< index_x.size(); i++){
+                result_loc[index_x[i]]+=y_loc[i];
+            }
+            for (int i=0; i< index_y.size(); i++){
+                result_loc[index_y[i]]+=y_loc_transpose[i];
             }
         }
+        MPI_Allreduce(result_loc.data(), result.data(), x_size, MPI_CXX_DOUBLE_COMPLEX, MPI_SUM, MPI_COMM_WORLD);
         return result;
     }
 };
@@ -376,45 +478,61 @@ class H_Matrix{
 //////////////////// GMRES SOLVER ////////////////////
 //////////////////////////////////////////////////////
 
-void GMRES(const H_Matrix &Matrix_Green, const Eigen::VectorXcd &b, Eigen::VectorXcd &x, const int &iter_max, const double & tol){
-    Eigen::VectorXcd r = b - Matrix_Green.Hmatvec(x);
-    std::vector<Eigen::VectorXcd> V;
-    V.reserve(iter_max + 1);
-    double beta = r.norm();
-    if (beta<=1e-14){
+void GMRES(const H_Matrix &Matrix_Green, const Eigen::VectorXcd &b, Eigen::VectorXcd &x, const int &iter_max, const int &max_restart, const double & tol){
+    double norme_b= b.norm();
+    if (norme_b<=1e-14){
+        x.setZero();
         return;
     }
-    V.push_back(r/beta);
+    std::vector<Eigen::VectorXcd> V;
+    V.reserve(iter_max + 1);
     Eigen::MatrixXcd H = Eigen::MatrixXcd::Zero(iter_max + 1, iter_max);
-    Eigen::VectorXcd y;
-    int iter=0;
-    while (iter<iter_max)
-    {
-        Eigen::VectorXcd w = Matrix_Green.Hmatvec(V[iter]);
-        for (int i=0; i<=iter; i++){
-            H(i, iter)=V[i].dot(w);
-            w-=H(i, iter)*V[i];
+    for (int restart=0; restart<max_restart; restart++){
+        Eigen::VectorXcd r = b - Matrix_Green.Hmatvec(x);
+        double beta = r.norm();
+        if (beta/norme_b<=tol){
+            return;
         }
-        double h_next = w.norm();
-        if (h_next>1e-10){
-            H(iter + 1, iter) = h_next;
-            V.push_back(w/h_next);
+        V.clear(); 
+        V.push_back(r / beta);
+        H.setZero();
+        Eigen::VectorXcd y;
+        int iter=0;
+        while (iter<iter_max)
+        {
+            Eigen::VectorXcd w = Matrix_Green.Hmatvec(V[iter]);
+            for (int i=0; i<=iter; i++){
+                H(i, iter)=V[i].dot(w);
+                w-=H(i, iter)*V[i];
+            }
+            double h_next = w.norm();
+            if (h_next>1e-10){
+                H(iter + 1, iter) = h_next;
+                V.push_back(w/h_next);
+            }
+            Eigen::MatrixXcd H_sub= H.block(0, 0, iter + 2, iter + 1);
+            Eigen::VectorXcd e1_beta=Eigen::VectorXcd::Zero(iter + 2);
+            e1_beta(0)=beta;
+            y = H_sub.colPivHouseholderQr().solve(e1_beta);
+            double z=(e1_beta - H_sub * y).norm();
+            if (h_next<=1e-10 || z/norme_b<= tol){
+                break;
+            }
+            iter++;
         }
-        Eigen::MatrixXcd H_sub= H.block(0, 0, iter + 2, iter + 1);
-        Eigen::VectorXcd e1_beta=Eigen::VectorXcd::Zero(iter + 2);
-        e1_beta(0)=beta;
-        y = H_sub.colPivHouseholderQr().solve(e1_beta);
-        double z=(e1_beta - H_sub * y).norm();
-        if (h_next <= 1e-10 || z / beta <= tol){
-            break;
+        for (Eigen::Index i = 0; i < y.size(); ++i){
+            x += y(i)*V[i];
         }
-        iter++;
-    }
-    for (Eigen::Index i = 0; i < y.size(); ++i){
-        x += y(i)*V[i];
     }
     return;
 }   
+
+//////////////////////////////////////////////////////
+////////////////// TRACE DE NEUMANN //////////////////
+//////////////////////////////////////////////////////
+
+
+
 
 
 
