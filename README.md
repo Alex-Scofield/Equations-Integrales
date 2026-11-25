@@ -75,11 +75,11 @@ temps total: 459.85s
   <img src="results/solution_cpp.png" alt="diff fft" width="650">
 </p>
 
-### Results
+## Results
 
 Png of the projet
 
-### TPs
+## TPs
 
 Histroy of TPs we made
 
