@@ -23,10 +23,20 @@ make
 
 # Run in parallel on 4 MPI processes for exemple; if not specified (no -np Number then it's on all cpu)
 mpirun -np 4 ./solver
+
+# Plot with python
+python3 plot.py
 ```
+
+### Build and run for BEM_FFT
+
+```bash
+python3 bem_fft.py && python3 Scripts/plot_numerical.py
+```
+
 ## Repository Structure
 
-##BEM_FFT
+## BEM_FFT
 
 This folder hold the 1st version of the solver that was made during the class, it use a Bondary Elements Method and we added FFT to solve the Neumann Trace in the case of the circle.
 
@@ -42,7 +52,7 @@ This folder hold the 1st version of the solver that was made during the class, i
   <img src="results/compare_cpp_python.png" alt="diff fft" width="650">
 </p>
 
-##BEM_CPP_LOW_RANK_MPI
+## BEM_CPP_LOW_RANK_MPI
 
 This folder is a latter version of the code in cpp, we use a low rank approximation along the Bondary Elements Method to solve the Helmholtz equation. 
 
